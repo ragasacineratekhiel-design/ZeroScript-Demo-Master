@@ -72,7 +72,7 @@ Both print `PASS`/`FAIL` per case and exit non-zero on failure.
 
 ## Diagnostics (for developers)
 
-`npm test` runs six Node suites with no browser and no build step:
+`npm test` runs eight Node suites with no browser and no build step:
 
 | Suite | What it guards |
 |---|---|
@@ -82,6 +82,8 @@ Both print `PASS`/`FAIL` per case and exit non-zero on failure.
 | `test-manifest.js` | manifest.json hosts vs PROVIDER_URLS, declared files exist |
 | `test-meters.js` | Every provider's length-only `textLengthWithout()` matches its string builder, char-for-char |
 | `test-cm-drift.js` | chatgpt-cm drift self-diagnostic sets `data-zs-cm-drift` exactly once |
+| `test-main-logic.js` | core/main.js decision core: bareKey/knownTool prefix matching, positional vs provider-keyed turn keys, conversation-scoped halt/execute memories, 12-char prefix guard |
+| `test-docs.js` | Version/doc consistency: bridge BRIDGE_VERSION ↔ manifest ↔ README lead ↔ CHANGELOG; npm test chain matches the suite files on disk; this table and CODE_REVIEW.html naming every suite |
 
 Open the bar's DevTools console and watch for a single `[zs] cm-drift` warning:
 it means ChatGPT shipped a new tile build and the tile adapter degraded to

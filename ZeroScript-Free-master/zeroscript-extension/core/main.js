@@ -4436,5 +4436,16 @@
     }
   }, 5000);
 
+  // Node escape hatch for unit tests (test-main-logic.js). Content scripts have
+  // no `module`, so this block is inert in the browser. Exports the pure decision
+  // core only; nothing here calls into the DOM/chrome APIs.
+  // eslint-disable-next-line no-undef
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+      A, bareKey, knownTool, assistantIdx, turnKey,
+      rememberHalted, forgetHalted, isRememberedHalted,
+      rememberExecuted, isRememberedExecuted,
+    };
+  }
   log(`ZeroScript content script ready (provider: ${P.id})`);
 })();

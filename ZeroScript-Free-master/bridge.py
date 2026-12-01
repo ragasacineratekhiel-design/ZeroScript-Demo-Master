@@ -1515,6 +1515,11 @@ async def broadcast_status():
 # Deny-by-default for http:// and https:// origins, including DNS-rebinding
 # names that resolve to 127.0.0.1 (the page's Origin stays http(s), so it is
 # rejected here even though the TCP connection lands on loopback).
+# Note: `Origin: null` - what file:// pages and sandboxed iframes send - is also
+# rejected (it matches no extension scheme below). That is intentional: a local
+# debug page loaded from disk gets the same treatment as any web page. A local
+# browser DevTools console is NOT affected - it is not a WS client, and local
+# non-browser clients simply omit the Origin header.
 _ALLOWED_ORIGIN_SCHEMES = (
     "chrome-extension://",
     "moz-extension://",

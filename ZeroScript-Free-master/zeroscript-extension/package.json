@@ -4,6 +4,6 @@
   "private": true,
   "description": "ZeroScript Free \u00d7 Roblox Studio Agent - local bridge + browser extension (no runtime dependencies)",
   "scripts": {
-    "test": "node test-parser.js && node test-chatgpt.js && node test-config.js && node test-manifest.js && node test-meters.js && node test-cm-drift.js"
+    "test": "node test-parser.js && node test-chatgpt.js && node test-config.js && node test-manifest.js && node test-meters.js && node test-cm-drift.js && node test-main-logic.js && node test-docs.js"
   }
 }
