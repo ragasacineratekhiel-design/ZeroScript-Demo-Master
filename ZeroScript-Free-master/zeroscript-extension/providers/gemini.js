@@ -416,8 +416,20 @@ const ZSProvider = (() => {
     const lines = String(text).split("\n");
     const t0 = Date.now();
     for (let i = 0; i < lines.length; i++) {
-      if (lines[i]) document.execCommand("insertText", false, lines[i]);
-      if (i < lines.length - 1) document.execCommand("insertLineBreak");
+      // execCommand reports refusal with `false` (page CSP / Trusted Types /
+      // editor state). Ignoring it silently shipped PARTIAL or EMPTY prompts to
+      // the model - a command fuse or blank send with no signal. Fail loudly
+      // instead: the retry path surfaces this as a visible injection error.
+      if (lines[i]) {
+        if (document.execCommand("insertText", false, lines[i]) === false) {
+          throw new Error("Gemini refused the composer insert (insertText returned false) - composer not filled; aborting send");
+        }
+      }
+      if (i < lines.length - 1) {
+        if (document.execCommand("insertLineBreak") === false) {
+          throw new Error("Gemini refused the composer line break (insertLineBreak returned false) - aborting send");
+        }
+      }
       if (i && i % INSERT_CHUNK_LINES === 0) await sleep(0);
     }
     if (lines.length > INSERT_CHUNK_LINES) diag("send.insertDone", { lines: lines.length, ms: Date.now() - t0 });

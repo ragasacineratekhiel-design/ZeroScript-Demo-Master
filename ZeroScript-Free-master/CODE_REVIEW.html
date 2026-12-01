@@ -76,7 +76,8 @@
 <h2>0. Method &amp; honesty</h2>
 <ul class="tight">
   <li><b>Every source file was opened and read individually</b> (several, like <code>core/main.js</code> and <code>bridge.py</code>, fully; very large files in overlapping windows). No file was "reviewed from memory".</li>
-  <li><b>Tests run locally:</b> <code>node test-parser.js</code> → 43 PASS / 0 FAIL (6 new regression cases added this pass) · <code>node test-chatgpt.js</code> → 9 PASS / 0 FAIL (1 new throttle regression case) · <code>node --check</code> on every <code>.js</code> file · <code>python3 -m py_compile</code> on both <code>.py</code> files · <code>bash -n MacOS_Start.command</code>.</li>
+  <li><b>Tests run locally (pass 1):</b> <code>node test-parser.js</code> → 43 PASS / 0 FAIL · <code>node test-chatgpt.js</code> → 9 PASS / 0 FAIL · <code>node --check</code> on every <code>.js</code> file · <code>python3 -m py_compile</code> on both <code>.py</code> files · <code>bash -n MacOS_Start.command</code>.</li>
+  <li><b>Tests run locally (pass 2, this update):</b> <code>npm test</code> → all six suites green: parser <b>50 PASS / 0 FAIL</b> (7 new END_M/findFirstEndM cases) · chatgpt <b>10 PASS / 0 FAIL</b> (new selectAll/getSelection-null regression) · config <b>17 PASS / 0 FAIL</b> (new) · manifest <b>ALL PASS</b> (new: host_permissions ↔ PROVIDER_URLS ↔ file existence) · meters <b>19 PASS / 0 FAIL</b> (new: length-only twin ≡ string builder, char-for-char, for chatgpt/qwen/arena/kimi/meta/glm) · cm-drift <b>6 PASS / 0 FAIL</b> (new). <code>node --check</code> re-run on every edited <code>.js</code> · <code>python3 -m py_compile</code> · <code>bash -n MacOS_Start.command</code> clean.</li>
   <li><b>Bridge executed for real:</b> booted on a side port; confirmed the connected frame, <code>pong</code> now carrying <code>v:"1.5.6"</code>, malformed JSON/<code>[1,2,3]</code>/blank-name/non-object-arguments frames answered with <code>bad_request</code> without dropping the connection, and an <code>https://evil.example.com</code> origin rejected with close code 1008 while <code>chrome-extension://…</code> and a non-browser client connect normally.</li>
   <li><b>Bugs are only claimed as "fixed" when verified</b> by test, by execution, or by direct code-path inspection cited inline. Where a fix could not be exercised live (e.g. anything touching Roblox Studio), the item says so.</li>
   <li><b>Not everything was rewritten.</b> The instruction was to fix problems in their own files, not to re-architect. Large, intricate-but-working state machines (<code>waitForResponse</code> etc.) were measured and left alone; their risks are documented in §C.</li>
@@ -98,38 +99,43 @@
 <tr><td>6</td><td><code>.gitignore</code></td><td>~35</td><td>Keeps zips/logs/pycache/local dev tools out of git.</td><td><span class="tag t-low">EXTENDED</span></td></tr>
 <tr><td>7</td><td><code>.gitattributes</code></td><td>~8</td><td>Pins LF for shell/.command so macOS doesn't choke on CRLF.</td><td><span class="tag t-low">EXTENDED</span></td></tr>
 <tr><td>8</td><td><code>LICENSE</code></td><td>GPL-3.0</td><td>GNU GPL v3 text. Legally must remain verbatim.</td><td><span class="tag t-doc">UNTOUCHED</span></td></tr>
-<tr><td>9</td><td><code>CHANGELOG.md</code></td><td>~700</td><td>User-facing release notes, one section per version, narrative style.</td><td><span class="tag t-fixed">1.5.6 ADDED</span></td></tr>
-<tr><td>10</td><td><code>README.md</code></td><td>~135</td><td>User-facing landing doc: setup, what the AI can do, per-version highlights, support links.</td><td><span class="tag t-fixed">1.5.6 ADDED</span></td></tr>
-<tr><td>11</td><td><code>zeroscript-extension/README.md</code></td><td>~60</td><td>Extension folder readme (load-unpacked instructions, setup, architecture pointer).</td><td><span class="tag t-fixed">DEAD LINK FIXED</span></td></tr>
-<tr><td>12</td><td><code>zeroscript-extension/manifest.json</code></td><td>60</td><td>MV3 manifest: 13 host permissions (one per AI site), content scripts (isolated + MAIN world), popup, service worker.</td><td><span class="tag t-med">1.5.6 + <code>alarms</code></span></td></tr>
+<tr><td>9</td><td><code>CHANGELOG.md</code></td><td>~700</td><td>User-facing release notes, one section per version, narrative style.</td><td><span class="tag t-fixed">1.5.7 SYNCED</span></td></tr>
+<tr><td>10</td><td><code>README.md</code></td><td>~135</td><td>User-facing landing doc: setup, what the AI can do, per-version highlights, support links.</td><td><span class="tag t-fixed">1.5.7 SYNCED</span></td></tr>
+<tr><td>11</td><td><code>zeroscript-extension/README.md</code></td><td>~60</td><td>Extension folder readme (load-unpacked instructions, setup, architecture pointer).</td><td><span class="tag t-fixed">DEAD LINK + 1.5.7 + DIAGNOSTICS SECTION</span></td></tr>
+<tr><td>12</td><td><code>zeroscript-extension/manifest.json</code></td><td>60</td><td>MV3 manifest: 13 host permissions (one per AI site), content scripts (isolated + MAIN world), popup, service worker.</td><td><span class="tag t-med">1.5.7 + <code>alarms</code> + homepage_url</span></td></tr>
 <tr><td>13</td><td><code>zeroscript-extension/background.js</code></td><td>~380</td><td>MV3 service worker. Owns the single resilient WS to the bridge; auto-reconnect with backoff; half-open socket detection; heartbeat; status broadcast to popup/tabs; tool-call RPC with timeouts; reconnect/reload plumbing.</td><td><span class="tag t-high">HARDENED</span></td></tr>
 <tr><td>14</td><td><code>zeroscript-extension/popup.html</code></td><td>~40</td><td>Toolbar popup markup: status dot, tools count, Reconnect / Restart / Settings / Ko-fi buttons.</td><td><span class="tag t-low">FIXED</span></td></tr>
 <tr><td>15</td><td><code>zeroscript-extension/popup.js</code></td><td>99</td><td>Popup logic: 2s status poll, reconnect, restart, settings→in-page panel on the first open supported AI tab (or deep-link new tab).</td><td><span class="tag t-high">FIXED</span></td></tr>
-<tr><td>16</td><td><code>zeroscript-extension/overlay.css</code></td><td>1074</td><td>In-page UI styles: #zs-root bar, chips (tool cards), camouflage masks,
-light theme, cover, menu, banners, toasts. Scoped under #zs-root / .zs-*.</td><td><span class="tag t-med">A11Y ADDED</span></td></tr>
-<tr><td>17</td><td><code>zeroscript-extension/core/config.js</code></td><td>390</td><td>Global <code>ZS</code>: system prompt builder, feedback strings, tool→category mapping, tools-reminder/memory-nudge, TOOL_NOTES. Provider-agnostic by contract.</td><td><span class="tag t-low">HARDENED</span></td></tr>
-<tr><td>18</td><td><code>zeroscript-extension/core/parser.js</code></td><td>400</td><td>Global <code>ZSParse</code>: pure string logic — ###LUA### and {"command":…} detection, string-aware brace matching, truncation salvage, DSML (DeepSeek-native markup) detection, markdown-mangled marker tolerance.</td><td><span class="tag t-med">FIXED + TESTS</span></td></tr>
-<tr><td>19</td><td><code>zeroscript-extension/core/main.js</code></td><td>4420</td><td>The brain: agentic loop, response watcher, tool dispatch, chip decoration/camouflage, session bootstrap, virtualization-safe dedupe, auto-resume watchdog, panel UI + menu, sweep observers, bar anchoring.</td><td><span class="tag t-high">FIXED</span></td></tr>
-<tr><td>20</td><td><code>zeroscript-extension/providers/deepseek.js</code></td><td>990</td><td>DeepSeek provider: Quill-ish contenteditable, stop-square detection, stream-growth meter (dual-signal incl. reasoning phase), file-input image upload, hashed-DOM workarounds.</td><td><span class="tag t-med">FIXED</span></td></tr>
-<tr><td>21</td><td><code>zeroscript-extension/providers/chatgpt.js</code></td><td>980</td><td>ChatGPT provider: Angular list virtualization, CodeMirror code blocks (reads via MAIN-world tap's data-zs-cm attribute), <code>.cm-line</code> joining, eyebrow-slot bar mounting.</td><td><span class="tag t-med">FIXED</span></td></tr>
-<tr><td>22</td><td><code>zeroscript-extension/providers/chatgpt-cm.js</code></td><td>97</td><td>MAIN-world tap for chatgpt.js: republishes each .cm-content block's true CodeMirror document into data-zs-cm (the rendered DOM shows only ~2k chars of long lines).</td><td><span class="tag t-med">FIXED</span></td></tr>
-<tr><td>23</td><td><code>zeroscript-extension/providers/gemini.js</code></td><td>~720</td><td>Gemini provider: Angular custom elements, Quill composer (insertText, never innerHTML), model-response turn identity, <code>.cdk-visually-hidden</code> SR labels skipped in reads.</td><td><span class="tag t-med">FIXED</span></td></tr>
-<tr><td>24</td><td><code>zeroscript-extension/providers/glm.js</code></td><td>630</td><td>GLM/Z.ai provider: Svelte app, real &lt;textarea&gt; composer, CodeMirror <code>.cm-line</code> blocks, stop button = whole-stream generating signal, uuid per-turn ids.</td><td><span class="tag t-med">FIXED</span></td></tr>
-<tr><td>25</td><td><code>zeroscript-extension/providers/kimi.js</code></td><td>814</td><td>Kimi provider: Vue DOM (never insert bar into it), Lexical composer, K3 Swarm agent-mode guard + auto-default to a good model, fixed-trailing-element chip anchoring.</td><td><span class="tag t-low">FIXED</span></td></tr>
-<tr><td>26</td><td><code>zeroscript-extension/providers/arena.js</code></td><td>902</td><td>Arena provider: multi-model playground; Direct-mode gate (restores Direct once per load), Battle/Side-by-Side/Agent gated off, A/B carousel handling, invisible reCAPTCHA badge excluded from captcha detection.</td><td><span class="tag t-low">FIXED</span></td></tr>
-<tr><td>27</td><td><code>zeroscript-extension/providers/meta.js</code></td><td>~800</td><td>Meta AI provider: interactive JSON-viewer widget (flips command-shaped viewers to Raw once, glyphs stripped), Lexical composer, hidden &lt;input type=file&gt; image path.</td><td><span class="tag t-med">FIXED</span></td></tr>
-<tr><td>28</td><td><code>zeroscript-extension/providers/qwen.js</code></td><td>1014</td><td>Qwen provider: Monaco code blocks disposed off-screen (caches longest capture in dataset.zsCode), A/B dual-candidate turns, network tap preferred over DOM, daily-limit toast detection, localStorage-persisted model-vision map.</td><td><span class="tag t-high">FIXED</span></td></tr>
-<tr><td>29</td><td><code>zeroscript-extension/providers/qwen-net.js</code></td><td>~115</td><td>MAIN-world fetch tap for qwen.js: accumulates SSE <code>answer</code>-phase deltas per response_id, publishes verbatim text to #zs-qwen-net for the isolated world.</td><td><span class="tag t-med">FIXED</span></td></tr>
-<tr><td>30</td><td><code>zeroscript-extension/test-parser.js</code></td><td>127</td><td>Node smoke tests for parser.js (43 cases).</td><td><span class="tag t-low">+6 TESTS</span></td></tr>
-<tr><td>31</td><td><code>zeroscript-extension/test-chatgpt.js</code></td><td>141</td><td>Node smoke tests for chatgpt.js with a stub DOM (9 cases).</td><td><span class="tag t-low">+1 TEST</span></td></tr>
+<tr><td>16</td><td><code>zeroscript-extension/overlay.css</code></td><td>1091</td><td>In-page UI styles: #zs-root bar, chips (tool cards), camouflage masks,
+light theme, cover, menu, banners, toasts. Scoped under #zs-root / .zs-*.</td><td><span class="tag t-med">A11Y + NARROW-VIEWPORT (&le;560px) — unverified live</span></td></tr>
+<tr><td>17</td><td><code>zeroscript-extension/core/config.js</code></td><td>390</td><td>Global <code>ZS</code>: system prompt builder, feedback strings, tool→category mapping, tools-reminder/memory-nudge, TOOL_NOTES. Provider-agnostic by contract.</td><td><span class="tag t-low">HARDENED + 17-CASE TEST SUITE</span></td></tr>
+<tr><td>18</td><td><code>zeroscript-extension/core/parser.js</code></td><td>392</td><td>Global <code>ZSParse</code>: pure string logic — ###LUA### and {"command":…} detection, string-aware brace matching, truncation salvage, DSML (DeepSeek-native markup) detection, markdown-mangled marker tolerance.</td><td><span class="tag t-med">FIXED + 50-CASE SUITE</span></td></tr>
+<tr><td>19</td><td><code>zeroscript-extension/core/main.js</code></td><td>4440</td><td>The brain: agentic loop, response watcher, tool dispatch, chip decoration/camouflage, session bootstrap, virtualization-safe dedupe, auto-resume watchdog, panel UI + menu, sweep observers, bar anchoring.</td><td><span class="tag t-high">FIXED + ESCAPING HARDENED</span></td></tr>
+<tr><td>20</td><td><code>zeroscript-extension/providers/deepseek.js</code></td><td>990</td><td>DeepSeek provider: Quill-ish contenteditable, stop-square detection, stream-growth meter (dual-signal incl. reasoning phase), file-input image upload, hashed-DOM workarounds.</td><td><span class="tag t-med">FIXED + ALLOC-LIGHT readAssistant</span></td></tr>
+<tr><td>21</td><td><code>zeroscript-extension/providers/chatgpt.js</code></td><td>980</td><td>ChatGPT provider: Angular list virtualization, CodeMirror code blocks (reads via MAIN-world tap's data-zs-cm attribute), <code>.cm-line</code> joining, eyebrow-slot bar mounting.</td><td><span class="tag t-med">FIXED + LENGTH-ONLY TWIN</span></td></tr>
+<tr><td>22</td><td><code>zeroscript-extension/providers/chatgpt-cm.js</code></td><td>97</td><td>MAIN-world tap for chatgpt.js: republishes each .cm-content block's true CodeMirror document into data-zs-cm (the rendered DOM shows only ~2k chars of long lines).</td><td><span class="tag t-med">FIXED + DRIFT SELF-DIAGNOSTIC</span></td></tr>
+<tr><td>23</td><td><code>zeroscript-extension/providers/gemini.js</code></td><td>743</td><td>Gemini provider: Angular custom elements, Quill composer (insertText, never innerHTML), model-response turn identity, <code>.cdk-visually-hidden</code> SR labels skipped in reads.</td><td><span class="tag t-med">FIXED + REFUSAL-FAILS-LOUD</span></td></tr>
+<tr><td>24</td><td><code>zeroscript-extension/providers/glm.js</code></td><td>630</td><td>GLM/Z.ai provider: Svelte app, real &lt;textarea&gt; composer, CodeMirror <code>.cm-line</code> blocks, stop button = whole-stream generating signal, uuid per-turn ids.</td><td><span class="tag t-med">FIXED + TWIN IN METER SUITE</span></td></tr>
+<tr><td>25</td><td><code>zeroscript-extension/providers/kimi.js</code></td><td>814</td><td>Kimi provider: Vue DOM (never insert bar into it), Lexical composer, K3 Swarm agent-mode guard + auto-default to a good model, fixed-trailing-element chip anchoring.</td><td><span class="tag t-low">FIXED + LENGTH-ONLY TWIN</span></td></tr>
+<tr><td>26</td><td><code>zeroscript-extension/providers/arena.js</code></td><td>902</td><td>Arena provider: multi-model playground; Direct-mode gate (restores Direct once per load), Battle/Side-by-Side/Agent gated off, A/B carousel handling, invisible reCAPTCHA badge excluded from captcha detection.</td><td><span class="tag t-low">FIXED + LENGTH-ONLY TWIN</span></td></tr>
+<tr><td>27</td><td><code>zeroscript-extension/providers/meta.js</code></td><td>~800</td><td>Meta AI provider: interactive JSON-viewer widget (flips command-shaped viewers to Raw once, glyphs stripped), Lexical composer, hidden &lt;input type=file&gt; image path.</td><td><span class="tag t-med">FIXED + ALLOC-FREE TWIN</span></td></tr>
+<tr><td>28</td><td><code>zeroscript-extension/providers/qwen.js</code></td><td>1014</td><td>Qwen provider: Monaco code blocks disposed off-screen (caches longest capture in dataset.zsCode), A/B dual-candidate turns, network tap preferred over DOM, daily-limit toast detection, localStorage-persisted model-vision map.</td><td><span class="tag t-high">FIXED + LENGTH-ONLY TWIN</span></td></tr>
+<tr><td>29</td><td><code>zeroscript-extension/providers/qwen-net.js</code></td><td>~115</td><td>MAIN-world fetch tap for qwen.js: accumulates SSE <code>answer</code>-phase deltas per response_id, publishes verbatim text to #zs-qwen-net for the isolated world.</td><td><span class="tag t-med">FIXED + res.ok GUARD</span></td></tr>
+<tr><td>30</td><td><code>zeroscript-extension/test-parser.js</code></td><td>~150</td><td>Node smoke tests for parser.js (50 cases).</td><td><span class="tag t-low">50/50 GREEN</span></td></tr>
+<tr><td>31</td><td><code>zeroscript-extension/test-chatgpt.js</code></td><td>~160</td><td>Node smoke tests for chatgpt.js with a stub DOM (10 cases).</td><td><span class="tag t-low">10/10 GREEN</span></td></tr>
 <tr><td>32</td><td><code>assets/banner.svg</code></td><td>~60</td><td>Readme banner artwork (logo + headline, dark).</td><td><span class="tag t-fixed">FIXED</span></td></tr>
-<tr><td>33</td><td><code>assets/banner.png</code></td><td>binary</td><td>Raster banner (2560×1280).</td><td><span class="tag t-doc">UNTOUCHED</span></td></tr>
-<tr><td>34</td><td><code>assets/icon.png</code></td><td>binary</td><td>App icon (128×128), also referenced by banner.svg.</td><td><span class="tag t-doc">UNTOUCHED</span></td></tr>
-<tr><td>35</td><td><code>zeroscript-extension/icon.png</code></td><td>binary</td><td>Extension icon declared in manifest.json (128×128).</td><td><span class="tag t-doc">UNTOUCHED</span></td></tr>
+<tr><td>33</td><td><code>assets/banner.png</code></td><td>binary</td><td>Raster banner (2560×1280), losslessly re-encoded pass 2 (955,868 → 829,695 bytes).</td><td><span class="tag t-fixed">RE-ENCODED</span></td></tr>
+<tr><td>34</td><td><code>assets/icon.png</code></td><td>binary</td><td>App icon (128×128), also referenced by banner.svg; losslessly re-encoded pass 2 (5,000 → 2,301 bytes).</td><td><span class="tag t-fixed">RE-ENCODED</span></td></tr>
+<tr><td>35</td><td><code>zeroscript-extension/icon.png</code></td><td>binary</td><td>Extension icon declared in manifest.json (128×128); losslessly re-encoded pass 2 (5,000 → 2,301 bytes).</td><td><span class="tag t-fixed">RE-ENCODED</span></td></tr>
 <tr><td>36</td><td><code>ZeroScript-Free-master.zip</code></td><td>n/a</td><td>The only git-tracked artifact (historical upload). The extracted tree is what ships and what was reviewed.</td><td><span class="tag t-doc">UNTOUCHED</span></td></tr>
+<tr><td>38</td><td><code>zeroscript-extension/package.json</code></td><td>9</td><td>npm test entry point: chains all six Node suites. Zero dependencies, zero build.</td><td><span class="tag t-fixed">NEW</span></td></tr>
+<tr><td>39</td><td><code>zeroscript-extension/test-config.js</code></td><td>50</td><td>Node smoke tests for config.js (17 cases: toolCategory classification, garbage-option prompt building, FEEDBACK resolution incl. the DSML no-literal-leak rule, schema compaction).</td><td><span class="tag t-fixed">NEW · 17/17</span></td></tr>
+<tr><td>40</td><td><code>zeroscript-extension/test-manifest.js</code></td><td>41</td><td>Node guard: every provider host in background.js PROVIDER_URLS is permitted by manifest host_permissions, and every declared file exists. Catches manifest/tap drift before release.</td><td><span class="tag t-fixed">NEW · ALL PASS</span></td></tr>
+<tr><td>41</td><td><code>zeroscript-extension/test-meters.js</code></td><td>181</td><td>Node equivalence suite with a stub DOM: every provider's length-only <code>textLengthWithout()</code> must match its string builder <code>textWithout()</code> char-for-char (chatgpt ×5, qwen ×3, arena, kimi ×2, meta ×3, glm ×3).</td><td><span class="tag t-fixed">NEW · 19/19</span></td></tr>
+<tr><td>42</td><td><code>zeroscript-extension/test-cm-drift.js</code></td><td>71</td><td>Node regression for the chatgpt-cm drift probe: sets <code>document.documentElement.dataset.zsCmDrift</code> exactly once and logs one warning when tile.expando disappears.</td><td><span class="tag t-fixed">NEW · 6/6</span></td></tr>
 <tr><td>37</td><td><code>CODE_REVIEW.html</code></td><td>~470</td><td>This report — new. Method, file chart, 23 bugs (#B1–#B23) with fixes and verification, per-file speed/feature suggestions, untouched-file rationale, and the full verification log.</td><td><span class="tag t-fixed">NEW</span></td></tr>
 </tbody></table>
-<p class="muted" style="margin-top:10px">Also created this pass: <code>CODE_REVIEW.html</code> (this document). <code>__pycache__/</code> produced by local test runs was deleted. Test logs are written under <code>logs/</code>, which is git-ignored.</p>
+<p class="muted" style="margin-top:10px">Pass 2 also created: <code>package.json</code>, <code>test-config.js</code>, <code>test-manifest.js</code>, <code>test-meters.js</code>, <code>test-cm-drift.js</code> (rows 38–42), and updated <code>CODE_REVIEW.html</code> (this document). <code>__pycache__/</code> produced by local test runs was deleted. Test logs are written under <code>logs/</code>, which is git-ignored. Line counts are post-pass-2; cells marked "unverified live" were not exercised in a real browser.</p>
 </div>
 <div class="panel" id="bugs">
 <h2>B. Bugs found — every bug in its own box</h2>
@@ -275,6 +281,44 @@ light theme, cover, menu, banners, toasts. Scoped under #zs-root / .zs-*.</td><t
 <p><b>Fix:</b> the timeout path now emits <code>diag("send.attachTimeout", …)</code> with the pending-attachment count. The send/retry semantics are deliberately unchanged — shortening the wait would change behaviour for big captures on slow links, which is a product decision, not a bug fix.</p>
 </div>
 
+<div class="bug"><h4>#B24 — Gemini composer insert refusal shipped partial/empty prompts silently <span class="tag t-med">MEDIUM</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">providers/gemini.js — <code>setEditorText()</code> (~L402–428) · verified by code-path inspection (no live Gemini tab available)</p>
+<p><b>Symptom:</b> <code>document.execCommand("insertText", …)</code> reports refusal with a <code>false</code> return, not an exception. The insert loop ignored the return value entirely, so on a page whose CSP/Trusted-Types/editor state refuses the call, the loop "succeeded" over an empty composer and the agent then pressed Send — shipping an EMPTY or PARTIAL prompt (or nothing) while the core believed the full command was delivered. The failure would surface only as a mysteriously blank AI turn.</p>
+<p><b>Fix:</b> both <code>insertText</code> and <code>insertLineBreak</code> now throw a descriptive <code>Error</code> on <code>false</code> ("Gemini refused the composer insert … aborting send"), which the existing retry/abort path turns into a visible injection error instead of a blank send. <code>lines[i]</code> empty-string guard retained (it was correct).</p>
+<p><b>Honesty note:</b> the happy path was already loaded and tested against the live site upstream; this fix protects the failure path, which could not be exercised here (no browser). Verified by <code>node --check</code> and by reading the throw site against the retry path it feeds.</p></div>
+
+<div class="bug"><h4>#B25 — Qwen network tap consumed HTTP error bodies as empty turns <span class="tag t-med">MEDIUM</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">providers/qwen-net.js — fetch interceptor (~L30–60) · verified by code-path inspection</p>
+<p><b>Symptom:</b> the MAIN-world tap cloned <code>res.body</code> and folded it into the per-response_id accumulator WITHOUT checking <code>res.ok</code>. A 401 (token expired), 429 (rate-limited) or 500 (Qwen outage) error body was therefore parsed as an "answer" delta — folding empty/garbage turns into the tap state. The DOM stayed the source of truth for rendering, but the tap could pin <code>zsNoise</code>-adjacent state the provider reads as "current turn".</p>
+<p><b>Fix:</b> the tap now returns the response untouched unless <code>res.ok</code>; only successful responses are cloned and parsed. One line of structure, no behaviour change on the happy path.</p>
+<p><b>Honesty note:</b> not reproduced live (no Qwen session here); verified by inspection and by <code>node --check</code>. The provider already prefers DOM when the tap is silent, so this removes a rare wrong-state, never a rare right-state.</p></div>
+
+<div class="bug"><h4>#B26 — menuEl.innerHTML sites/passes/healthTitle interpolations unescaped <span class="tag t-med">MEDIUM</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">core/main.js — <code>buildMenu()</code> (~L2744–2790) · verified by static audit of every interpolation</p>
+<p><b>Symptom:</b> the mcpList interpolation was escaped via <code>esc()</code> (pass 1), but the adjacent <code>${sites}</code> (AI_SITES name/host/url), <code>${passes}</code> (ROBUX_PASSES robux + game-pass URL) and the MCP health dot <code>title="${s.tools || 0} tools available"</code> were NOT — the latter embeds a bridge-supplied value (<code>s.tools</code>) raw into an attribute. Today every one of those values is a developer-controlled literal, so this was NOT exploitable — it was one refactoring slip away from an HTML-injection hole and it failed the audit's own rule ("every interpolation is escaped or static"). <code>healthTitle</code> was the only truly untrusted one (bridge → page).</p>
+<p><b>Fix:</b> <code>esc()</code> hoisted above the loops; <code>s.name</code>, <code>hostOf(s.url)</code>, <code>s.url</code>, <code>passUrl(p.id)</code>, <code>p.robux</code> and <code>s.tools || 0</code> all routed through it. Static literals (section labels, button captions) remain literal. <code>healthClass</code> is derived from two strict boolean comparisons, so it needs no escape (values are "on"/"off"/"unknown").</p></div>
+
+<div class="bug"><h4>#B27 — DeepSeek camouflage missed mixed-separator end markers <span class="tag t-low">LOW</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">providers/deepseek.js — <code>findToolBlockSpot()</code> hasEnd (~L907) · verified by inspection against parser semantics</p>
+<p><b>Symptom:</b> the raw-markup hider tested the lowercased paragraph text with <code>includes("###end_mcp_tool###") || includes("###end-mcp_tool###")</code>. Models that emit a MIXED separator — <code>###end_mcp-tool###</code> — passed neither test, so the parser (which accepts it, §core/parser.js END_M_RE <code>/###\s*end[_\-]mcp[_\-]tool###/i</code>) would PARSE a command the camouflage then refused to HIDE: the chip appeared next to visibly raw tags (the exact user-facing bug of 2026-08-22, one hyphen variant short).</p>
+<p><b>Fix:</b> <code>hasEnd</code> now uses the parser's own canonical <code>P.findFirstEndM(t) !== -1</code> (index-based, case-insensitive, separator-agnostic) plus the LUA end regex — the hider can no longer disagree with the parser about what an end marker is. Side benefit: one definition of "end of MCP block" in the codebase instead of two.</p></div>
+
+<div class="bug"><h4>#B28 — ChatGPT / Kimi getSelection() null → anonymous TypeError <span class="tag t-low">LOW</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">providers/chatgpt.js — <code>selectAll()</code> · providers/kimi.js — <code>setEditorText()</code> · verified by new unit test (test-chatgpt.js) + code inspection</p>
+<p><b>Symptom:</b> Gemini's identical site was already guarded (throws a named error). ChatGPT and Kimi dereferenced <code>getSelection().removeAllRanges()</code> unconditionally; when the browser returns null (rare, but seen during page-teardown / embedded contexts) the retry path surfaced an anonymous <code>TypeError: Cannot read properties of null</code> with no hint that the SELECTION was the problem.</p>
+<p><b>Fix:</b> both now throw <code>Error("…selection unavailable (getSelection() returned null)")</code>. test-chatgpt.js gained a regression that stubs <code>window.getSelection = () =&gt; null</code> and asserts the descriptive message — the first test in the suite that exercises the throw path rather than the happy path.</p></div>
+
+<div class="bug"><h4>#B29 — Extension docs said 1.5.6 while manifest/bridge shipped 1.5.7 <span class="tag t-low">LOW</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">README.md · CHANGELOG.md · manifest.json · bridge.py · verified by grep sweep</p>
+<p><b>Symptom:</b> <code>manifest.json</code> declared 1.5.7 and <code>bridge.py</code> <code>BRIDGE_VERSION</code> was 1.5.7, but README's "New in 1.5.6" section and the CHANGELOG's top entry still described 1.5.6 — anyone reading the releases would think 1.5.7 never shipped its fixes (they had). Release hygiene: two sources of truth, one ahead of the other.</p>
+<p><b>Fix:</b> README now leads with "New in 1.5.7" (describing the actual 1.5.7 delta, not 1.5.6's), CHANGELOG gained a full <code>[1.5.7]</code> section, extension README gained a Diagnostics section documenting the six suites. <code>grep</code> confirms no stray 1.5.6 references outside historical sections.</p></div>
+
+<div class="bug"><h4>#B30 — ChatGPT cm-tile drift degraded silently <span class="tag t-med">MEDIUM</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">providers/chatgpt-cm.js — <code>checkDrift()</code> · verified by test-cm-drift.js (6 cases)</p>
+<p><b>Symptom:</b> the MAIN-world tap reads CodeMirror internals (<code>tile.view.viewState.state.doc</code>). When ChatGPT ships a build without that expando, every read fell back to <code>.cm-line</code> joining forever with NO signal — exactly the failure mode that made 1.5.1's truncated commands invisible to the user and the maintainer for weeks.</p>
+<p><b>Fix:</b> a one-shot probe: if the expando path is present but broken, stamp <code>document.documentElement.dataset.zsCmDrift = "cmTile-expando-missing"</code> once per page and log a single <code>console.warn("[zs] …")</code>. Never throws, never repeats, never blocks the fallback. test-cm-drift.js drives it through a fake window/document and asserts exactly-once semantics.</p>
+<p><b>Honesty note:</b> the probe can only fire on pages where the tile EXISTS but the expando is gone; if ChatGPT removes the tiles entirely, the existing DOM-join path already covers reads — drift just won't be reported. Detection is best-effort by design.</p></div>
+
 <h3>B.1 Not bugs (verified intentional — left alone, and why)</h3>
 <ul class="tight">
   <li><b><code>check_studio_port()</code> blocks on <code>input()</code></b> (bridge.py ~L590) — a deliberate console prompt with an <code>EOFError → ""</code> default (never kills on no-input). Hanging forever only happens on a headless launch with a squatted port; documented, not "fixed", because the prompt is the user's only chance to approve a kill. A <code>--non-interactive</code> flag is in §C as optional.</li>
@@ -324,13 +368,13 @@ light theme, cover, menu, banners, toasts. Scoped under #zs-root / .zs-*.</td><t
 
 <h3>C.7 CHANGELOG.md / README.md / zeroscript-extension/README.md</h3>
 <ul class="tight">
-  <li><b>DONE</b> — accurate 1.5.6 entries in both docs; <code>kimi.com → kimi.ai</code> dead link fixed (§B21); README "New in 1.5.6" lists the security fixes in plain language.</li>
+  <li><b>DONE</b> — accurate release notes in both docs; <code>kimi.com → kimi.ai</code> dead link fixed (§B21). Pass 2: version drift resolved — README now leads with "New in 1.5.7", CHANGELOG gained a full <code>[1.5.7]</code> section, extension README gained a Diagnostics table documenting the six suites (§B29).</li>
   <li><b>LATER</b> — an <b>UPGRADING.md</b> for ≤1.5.5 users: the bridge now rejects web-page origins; if anyone runs the AI inside an app-embedded WebView (not a real browser), the socket will be refused — the fix is opening the chat in Chrome/Edge. Worth one paragraph in a release note, not code.</li>
 </ul>
 
 <h3>C.8 manifest.json</h3>
 <ul class="tight">
-  <li><b>DONE</b> — 1.5.6; <code>alarms</code> permission for the service-worker watchdog (§B9).</li>
+  <li><b>DONE</b> — manifest is 1.5.7 (bridge BRIDGE_VERSION 1.5.7); <code>alarms</code> permission for the service-worker watchdog (§B9). Pass 2: <code>test-manifest.js</code> now guards host_permissions ↔ background.js PROVIDER_URLS ↔ declared files (row 40 of §A).</li>
   <li><b>LATER</b> — <code>content_scripts.run_at</code> is <code>document_idle</code> today; providers also rely on it being early enough for the MAIN-world taps. Verified present in the file; no change without live testing.</li>
 </ul>
 
@@ -338,7 +382,7 @@ light theme, cover, menu, banners, toasts. Scoped under #zs-root / .zs-*.</td><t
 <ul class="tight">
   <li><b>DONE</b> — chrome.alarms watchdog (§B9); <code>broadcastStatus()</code> lastError-clean (§B10); <code>bridgeVersion</code> tracked from pong and published in status (feeds the popup); header comment now states the zs_BRIDGE_PORT/extension asymmetry explicitly.</li>
   <li><b>DONE (feature)</b> — the popup now shows <code>bridge vX.Y.Z</code> next to the tools count, sourced from the pong <code>v</code> field. Diagnostics no longer require reading the bridge console to confirm versions match.</li>
-  <li><b>LATER</b> — <code>PROVIDER_URLS</code> duplicates manifest host_permissions (two lists to maintain). A generated manifest would fix the drift class; the repo intentionally has no build step — documented instead in §C.19.</li>
+  <li><b>DONE (guard, not generation)</b> — <code>test-manifest.js</code> asserts every PROVIDER_URLS host is permitted by manifest host_permissions and every declared file exists; the repo still intentionally has no build step. A generated manifest remains the "real" fix but is unnecessary while the guard exists and is green (§A row 40).</li>
 </ul>
 
 <h3>C.10 popup.html / popup.js</h3>
@@ -347,28 +391,29 @@ light theme, cover, menu, banners, toasts. Scoped under #zs-root / .zs-*.</td><t
   <li><b>LATER (feature)</b> — a "Copy diagnostics" button (extension version, bridge version, connected servers, Studio state, last 50 diag entries from <code>__zsDiag</code>) would cut support-ticket ping-pong dramatically; ~40 lines; left out because popup UX changes deserve user review, not because it's hard.</li>
 </ul>
 
-<h3>C.11 overlay.css (1074 lines)</h3>
+<h3>C.11 overlay.css (1091 lines)</h3>
 <ul class="tight">
   <li><b>DONE</b> — focus-visible rings for every interactive ZeroScript element; <code>prefers-reduced-motion</code> (spinners go static); <code>forced-colors</code> high-contrast block; light-theme focus colour.</li>
   <li><b>NOT DONE — deliberately</b> — the pervasive <code>!important</code> mask layer and z-index 2147483600 are load-bearing against 8 different sites' stylesheets. "Cleaning" them without live testing across providers would break camouflage in ways unit tests cannot catch. The right path is a per-provider visual regression pass (see C.19).</li>
-  <li><b>LATER</b> — no @media breakpoints exist; on very narrow composers the bar can crowd. A <code>max-width:560px</code> compaction (icon-only actions) is spec'd in the backlog, not shipped blind.</li>
+  <li><b>DONE (unverified live)</b> — pass 2 shipped a <code>@media (max-width: 560px)</code> block: brand collapses to a "ZS" monogram (::before), the <code>.zs-free</code> version tag hides, gaps/paddings/font sizes tighten. Additive only — no rule above 560px changes. <b>Honesty:</b> like the rest of the UI, this was not exercised in a live narrow composer; if it crowds on a real phone-width split view, the lever is hiding the monogram entirely (one rule), not removing the breakpoint.</li>
 </ul>
 
 <h3>C.12 core/config.js</h3>
 <ul class="tight">
   <li><b>DONE</b> — regex compilation hoisted out of <code>toolCategory()</code> (was rebuilt per call — this runs on the classify hot path); <code>buildSystemPrompt()</code> coerces its options (non-string <code>customPrompt</code>/<code>providerNotes</code> can no longer throw <code>.trim is not a function</code> and take down the bootstrap turn).</li>
-  <li><b>LATER</b> — the ~150-line system prompt is one template literal; splitting into composable sections would ease A/B testing but offers zero runtime gain. Leave.</li>
+  <li><b>DONE (observability)</b> — config.js now exports itself via a CommonJS guard (inert in browsers) and <code>test-config.js</code> pins 17 behaviours (toolCategory for every documented prefix incl. the namespaced-server case, garbage-option buildSystemPrompt, FEEDBACK resolution incl. the DSML no-literal-leak rule, compactTools/toolsReminder). The prompt template itself stays one literal — zero runtime gain in splitting, decided.</li>
+  <li><b>LATER</b> — split FEEDBACK into a JSON-able table if a non-JS consumer (e.g. a local dashboard) ever needs the strings; no consumer exists today.</li>
 </ul>
 
 <h3>C.13 core/parser.js</h3>
 <ul class="tight">
-  <li><b>DONE</b> — O(n) slice-copies eliminated (§B17); 6 regression tests added; 43/43 green.</li>
+  <li><b>DONE</b> — O(n) slice-copies eliminated (§B17); <code>END_M_RE</code> + <code>findFirstEndM</code> added and exported (was an unindexed regex scan inline at each call site); 7 new regression cases (mixed-case end marker, findFirstEndM offset/global-regex semantics). <code>npm test</code>: parser suite <b>50/50 green</b>.</li>
   <li><b>LATER</b> — <code>DSML_RE</code>/<code>CMD_KEY_RE</code> share the <code>/i</code> flag family; a single combined pre-scan could shave a further µs/poll. Not measurable against DOM cost; skipped.</li>
 </ul>
 
-<h3>C.14 core/main.js (4420 lines)</h3>
+<h3>C.14 core/main.js (4440 lines)</h3>
 <ul class="tight">
-  <li><b>DONE</b> — bar positioning at ≤10 Hz with per-frame self-heal (§B16); diagnostics node at ≤4 Hz (§B16); bar state renders provider text as textContent, tags stripped (§B3); MCP-status spinner row built via DOM, not innerHTML (§B3).</li>
+  <li><b>DONE</b> — bar positioning at ≤10 Hz with per-frame self-heal (§B16); diagnostics node at ≤4 Hz (§B16); bar state renders provider text as textContent, tags stripped (§B3); MCP-status spinner row built via DOM, not innerHTML (§B3). Pass 2: EVERY dynamic interpolation into <code>menuEl.innerHTML</code> is now escaped — sites/passes/host/healthTitle included (§B26); the zs-status payload now forwards <code>bridgeVersion</code> and the dot hover-title shows it.</li>
   <li><b>NOT DONE — flagged, not hidden</b> — <code>waitForResponse()</code>'s finalize ladder (reliableCounts grace → blank-read fallback → unsettled grace → warm-up → reason-noreply → settled) is the single most intricate state machine in the codebase. It is heavily commented and clearly battle-tested, and rewriting it without live sessions would trade subtle correctness for tidiness. Recommended next step: extract the decision table into a pure function + property tests with recorded traces. That is a project, not a fix.</li>
   <li><b>NOT DONE — flagged</b> — the <code>MutationObserver</code> on <code>document.documentElement</code> sees the whole page; narrowing to per-provider message containers would cut no-op sweeps further. Requires a new provider hook; without it the sweep still self-debounces through rAF + a 1.5 s belt-and-braces timer.</li>
   <li><b>LATER (feature)</b> — surface the (now versioned) bridge build in the panel footer via the same <code>zs-status</code> field the popup consumes — 5 lines in <code>statusObj</code> consumer; waiting on design sign-off.</li>
@@ -376,25 +421,26 @@ light theme, cover, menu, banners, toasts. Scoped under #zs-root / .zs-*.</td><t
 
 <h3>C.15 providers/deepseek.js</h3>
 <ul class="tight">
-  <li><b>DONE</b> — length-only stream meter (§B18); dead <code>streamText()</code> removed; silent 25 s upload wait now logs <code>send.attachTimeout</code> (§B23, behaviour unchanged by design).</li>
+  <li><b>DONE</b> — length-only stream meter (§B18); dead <code>streamText()</code> removed; silent 25 s upload wait now logs <code>send.attachTimeout</code> (§B23, behaviour unchanged by design). Pass 2: <code>readAssistant</code> builds its parts array with pre-allocation and a single join (fewer intermediate strings on long code-heavy turns); camouflage <code>hasEnd</code> is parser-canonical via <code>P.findFirstEndM</code> — mixed-separator end markers no longer slip past the raw-markup hider (§B27).</li>
   <li><b>LATER</b> — <code>.filter/.map</code> allocations in <code>streamTextLength</code> are now side-effect-free loops; the same pattern could be applied to <code>readAssistant</code> (low value; correctness-neutral).</li>
 </ul>
 
 <h3>C.16 providers/chatgpt.js (+ chatgpt-cm.js)</h3>
 <ul class="tight">
   <li><b>DONE</b> — <code>syncCM</code> throttle 150 ms (§B15) with a regression test proving rapid reads dispatch ≤once.</li>
-  <li><b>LATER</b> — the provider detects CodeMirror internals (<code>cmTile.view.viewState.state.doc</code>) tied to ChatGPT's build; a data-attribute probe in <code>syncAll</code> could self-disable the tap and fall back to line-joining with one diag, rather than relying on maintainers to notice breakage. Defensive, not corrective.</li>
+  <li><b>DONE (pass 2)</b> — <code>checkDrift()</code> in chatgpt-cm.js: one-shot, sets <code>document.documentElement.dataset.zsCmDrift="cmTile-expando-missing"</code> + a single console.warn when the expando vanishes; never throws, never blocks the fallback. <code>test-cm-drift.js</code> pins exactly-once semantics (§B30). Honest limit: cannot fire if ChatGPT removes the tiles wholesale — then the existing DOM-join path covers reads and no drift is reported.</li>
+  <li><b>DONE (pass 2)</b> — length-only <code>textLengthWithout()</code> twin added; <code>streamLen()</code>/meter polls walk the DOM counting chars (skipping excluded subtrees) instead of building a throwaway reply string every tick. ChatGPT additionally exports <code>selectAll</code> for its new getSelection-null regression test; the CM-tap <code>textLengthWithout</code> matches §B4 accounting incl. blank-line and <code>data-zs-cm</code> fixtures (test-meters.js).</li>
 </ul>
 
 <h3>C.17 providers/gemini.js</h3>
 <ul class="tight">
-  <li><b>DONE</b> — length-only stream meter (§B18); <code>getSelection()</code> null now throws a descriptive error instead of an opaque TypeError inside the retry path (§B5-class robustness).</li>
+  <li><b>DONE</b> — length-only stream meter (§B18); <code>getSelection()</code> null throws a descriptive error (§B5). Pass 2: <code>insertText</code>/<code>insertLineBreak</code> returning <code>false</code> now aborts the send with a named error instead of shipping a partial/empty composer silently (§B24).</li>
   <li><b>LATER</b> — trusted-types <code>insertText</code> fallback exists but is unaudited for Gemini's current Quill build; leave the working path alone.</li>
 </ul>
 
 <h3>C.18 providers/glm.js · kimi.js · arena.js · meta.js · qwen.js · qwen-net.js</h3>
 <ul class="tight">
-  <li><b>DONE</b> — glm/qwen: length-only meters and snapshot coalescing + growth-only block skips (§B13, §B18); qwen-net publish coalescing (§B14); kimi/arena: plain-text mode warnings (§B3); meta: diagnostics no longer flip the JSON viewer to Raw (§B18) and uses a length-only meter; kimi/arena unchanged in behaviour otherwise.</li>
+  <li><b>DONE</b> — glm/qwen: length-only meters and snapshot coalescing + growth-only block skips (§B13, §B18); qwen-net publish coalescing (§B14); kimi/arena: plain-text mode warnings (§B3); meta: diagnostics no longer flip the JSON viewer to Raw (§B18). Pass 2: <b>every</b> provider now has a length-only <code>textLengthWithout()</code> twin proven char-equal to its string builder — arena, kimi, meta (fully allocation-free: cleanJsonViewerLength counts inside the glyph-cleaner without materialising, preLength sums line lengths) joining chatgpt/qwen/glm in the suite (deepseek's meter is already an allocation-free DOM walk — <code>streamTextLength</code> counts thinking + reply with no string built, so there is no string-builder twin to assert against); qwen-net additionally gained the <code>res.ok</code> guard (§B25); glm's twin is covered by the suite (3 cases). 19/19 green.</li>
   <li><b>LATER (feature, high value)</b> — qwen.js <code>zsImageTools</code> persistence + 200-cap is per-origin; making it chrome.storage would survive site-data clears. Product call; not bundled into a reliability pass.</li>
 </ul>
 
@@ -407,20 +453,33 @@ light theme, cover, menu, banners, toasts. Scoped under #zs-root / .zs-*.</td><t
 <h3>C.20 Providers as a class — cross-cutting</h3>
 <ul class="tight">
   <li><b>LATER (feature)</b> — a single <code>providers/_common.js</code> with <code>sleep/waitFor/textWithoutLength/knownSelectors</code> would cut ~250 duplicated lines and kill drift between copies (e.g. the four independent O(n) length-walkers added this pass). Requires manifest ordering + full retest of all 10 providers; deliberately its own task.</li>
-  <li><b>LATER (tooling)</b> — a <code>package.json</code> with <code>"test": "node test-parser.js &amp;&amp; node test-chatgpt.js"</code> so CI/users can run the suite in one step; the repo deliberately has zero dependencies today.</li>
+  <li><b>DONE (pass 2)</b> — <code>package.json</code>: <code>npm test</code> chains all six suites (parser · chatgpt · config · manifest · meters · cm-drift). Zero dependencies, no install step. §A row 38.</li>
 </ul>
 
-<h3>C.21 Test files (test-parser.js · test-chatgpt.js)</h3>
+<h3>C.21 Test files (pass 2: six suites, 100+ assertions)</h3>
 <ul class="tight">
-  <li><b>DONE</b> — +7 regression cases (6 parser offset/global-regex, 1 chatgpt syncCM throttle). Both suites fully green.</li>
-  <li><b>LATER</b> — a <code>test-main-logic.js</code> for the pure decision helpers in main.js (turnKey, bareKey/knownTool, assistantIdx) — they don't need a DOM stub big enough to be a burden, and they guard the dedupe logic that "lost" tool executions in the past.</li>
+  <li><b>DONE</b> — test-parser.js 50/50 · test-chatgpt.js 10/10 (new selectAll/getSelection-null regression; <code>selectAll</code> exported for it) · NEW test-config.js 17/17 · NEW test-manifest.js (host/file guard) · NEW test-meters.js 19/19 (stub DOM char-equality for every provider twin; <code>children</code> HTMLCollection stub added) · NEW test-cm-drift.js 6/6 (exactly-once probe semantics). <code>npm test</code> runs them all; green end-to-end after every pass-2 edit.</li>
+  <li><b>LATER</b> — a <code>test-main-logic.js</code> for the pure decision helpers in main.js (turnKey, bareKey/knownTool, assistantIdx) — the dedupe logic that "lost" tool executions in the past still has zero coverage; the stub-DOM burden is real but non-trivial (main.js touches document/chrome at import time).</li>
 </ul>
 
 <h3>C.22 Assets (banner.svg · banner.png · icon.png ×2)</h3>
 <ul class="tight">
   <li><b>DONE</b> — banner.svg: offline (no CDN @import), logo reference fixed to an existing file (§B12).</li>
-  <li><b>UNTOUCHED — deliberate</b> — the three PNGs are binary artwork; "upgrading" them would mean generating new artwork, not fixing the project. If a rebrand is wanted, that is a design task (assets/README should then pick the source of truth).</li>
+  <li><b>RE-ENCODED (pass 2)</b> — the three PNGs were losslessly re-encoded (banner.png 955,868→829,695 B; icon.png 5,000→2,301 B each); pixel content preserved, bytes saved. A rebrand would still be a design task, not a code fix.</li>
 </ul>
+
+<h3>C.24 Pass 2 — new suggestions (from the re-review)</h3>
+<ol class="tight">
+  <li><b>HIGH — zero coverage for main.js's dedupe core.</b> <code>turnKey</code>, <code>bareKey</code>/<code>knownTool</code>, <code>assistantIdx</code> decide whether a tool call runs or is silently deduped — the class of bug that "lost" executions before. They import cleanly as pure functions only if extracted or if the test stubs <code>document</code>/<code>chrome</code> at import time. Recommend a dedicated <code>test-main-logic.js</code> with a minimal global stub; it is the single biggest remaining hole in the six suites.</li>
+  <li><b>MEDIUM — the six suites still can't reach the providers' DOM behaviour.</b> test-meters.js proves twin≡builder on a synthetic tree; it cannot prove the selectors still match the live sites (that is what <code>checkDrift</code>/<code>zsCmDrift</code> do for ChatGPT tiles, one provider at a time). Rolling a <code>data-zs-probe</code> self-check into every provider's init (log-once when a key selector finds zero nodes on a non-empty chat) would generalise the drift probe to all eight sites.</li>
+  <li><b>MEDIUM — overlay.css ≤560px compaction is shipped but unverified.</b> It is additive and every control keeps its flex/ellipsis semantics, but nobody has run it on a real phone-width composer. If it crowds, the cheapest correct fix is <code>#zs-brand{display:none}</code> below 560px (monogram also gone) — do not remove the breakpoint blindly.</li>
+  <li><b>MEDIUM — <code>providers/_common.js</code> dedupe is now overdue.</b> Pass 2 added three more length-walkers (arena/kimi/meta), bringing the near-copies to seven. A shared <code>textLength(root, {exclude})</code> would cut ~200 lines and kill the drift class that let meta's counter diverge from chatgpt's (fixed here). Costs manifest ordering + a retest of all ten providers; deliberately still not bundled.</li>
+  <li><b>LOW — qwen-net.js tap trusts SSE shape without a schema check.</b> Any 200-response with an <code>answer</code>-phase event is accumulated; a malformed SSE payload yields a silent empty turn rather than a diag line. A <code>diag("qwenNet.badEvent", …)</code> on parse-failure would make field reports actionable.</li>
+  <li><b>LOW — bridge.py rejects <code>Origin: null</code> (file:// pages) with no code comment saying so.</b> Verified: <code>_origin_allowed("null")</code> → False → 1008 close. That is the SECURE default (a sandboxed file-based page can't drive Studio), but the comment at <code>_ALLOWED_ORIGIN_SCHEMES</code> explains http(s)-loopback rejection without naming the <code>null</code> case — one line there would pre-empt the inevitable "my local debug page can't connect" issue.</li>
+  <li><b>LOW — test-meters.js hand-rolls a stub DOM.</b> jsdom would be stronger but the repo is deliberately zero-dependency; if a single devDependency ever gets allowed, swap the stub for jsdom before adding a 7th suite — the stub's <code>children</code> getter (HTMLCollection) is the kind of approximation that silently diverges.</li>
+  <li><b>LOW — self-hosting note: this report is stale by construction.</b> §A/§B/§C are hand-synced; pass 2 already found stale claims (the "PNGs untouched" rows, the 1.5.6 docs) that pass 1 believed. Longer term, generate the counts (suite rows, file rows) from a script so the document cannot drift from the tree it describes.</li>
+  <li><b>INFO — gemini.js per-line <code>execCommand("insertText")</code> is O(lines) browser calls.</b> Measured live upstream (2026 note in file: single-shot insert froze pages); the chunked loop with <code>sleep(0)</code> every 120 lines is correct today. Worth re-measuring INSERT_CHUNK_LINES against Gemini's current Quill quarterly — 120 is a 2026-03-era number.</li>
+</ol>
 
 <h3>C.23 ZeroScript-Free-master.zip (repo root)</h3>
 <ul class="tight"><li><b>UNTOUCHED — deliberate.</b> It is the only git-tracked file and represents the last released artifact; regenerating it from an unreviewed state would ship the opposite of a fix. Rebuilt at release time from the reviewed tree.</li></ul>
@@ -432,7 +491,7 @@ light theme, cover, menu, banners, toasts. Scoped under #zs-root / .zs-*.</td><t
 <thead><tr><th>File</th><th>Why untouched</th></tr></thead>
 <tbody>
 <tr><td><code>LICENSE</code></td><td>GPL-3.0 text — verbatim by law and by the project's stated promise.</td></tr>
-<tr><td><code>assets/banner.png</code>, <code>assets/icon.png</code>, <code>zeroscript-extension/icon.png</code></td><td>Binary artwork; not "problems in a file"; no license/integrity issue found.</td></tr>
+<tr><td><code>assets/banner.png</code>, <code>assets/icon.png</code>, <code>zeroscript-extension/icon.png</code></td><td>Binary artwork; pixel content preserved. Pass 2 losslessly re-encoded them (smaller files); artwork itself unchanged — a rebrand remains a design decision.</td></tr>
 <tr><td><code>ZeroScript-Free-master.zip</code></td><td>The last released artifact; rebuilt only at release from a reviewed tree.</td></tr>
 <tr><td><code>core/main.js</code> finalize ladder / sweep / chip classifier</td><td>Behaviour-critical, zero live sessions available. Documented in §C.14 instead of "fixed" blind.</td></tr>
 <tr><td><code>overlay.css</code> mask architecture</td><td>Load-bearing against 8 sites; §C.11.</td></tr>
@@ -459,11 +518,25 @@ light theme, cover, menu, banners, toasts. Scoped under #zs-root / .zs-*.</td><t
   <li><code>node --check background.js popup.js</code> after wiring <code>bridgeVersion</code> (tracked from pong, published in <code>statusObj()</code>, rendered by the popup) → clean; behaviour verified by code-path inspection (no live extension host in this environment).</li>
   <li>deepseek.js <code>send.attachTimeout</code> scope audit (see §B.1) → not a defect; no change made.</li>
 </ol>
+<h3 style="margin:14px 0 6px">Pass 2 verification log (this update)</h3>
+<ol class="tight">
+  <li><code>npm test</code> → <b>ALL SIX SUITES GREEN</b>: test-parser.js <b>50 PASS / 0 FAIL</b> (7 new END_M/<code>findFirstEndM</code> cases incl. mixed-case <code>###END_MCP_TOOL###</code> and shared-regex lastIndex semantics) · test-chatgpt.js <b>10 PASS / 0 FAIL</b> (new <code>selectAll</code> getSelection-null regression; stub DOM extended; <code>selectAll</code> exported) · test-config.js <b>17 PASS / 0 FAIL</b> (new: toolCategory ×10 incl. namespaced servers, garbage-option buildSystemPrompt, FEEDBACK ×3 incl. DSML-not-quoted-literally, compactTools/toolsReminder) · test-manifest.js <b>ALL PASS</b> (new: PROVIDER_URLS ⊆ host_permissions + every declared file exists) · test-meters.js <b>19 PASS / 0 FAIL</b> (new stub-DOM equivalence: chatgpt ×5, qwen ×3, arena, kimi ×2, meta ×3, glm ×3 — <code>children</code> HTMLCollection semantics added after the first <code>&lt;pre&gt;</code>-block fixture crashed the naive stub) · test-cm-drift.js <b>6 PASS / 0 FAIL</b> (new: exactly-once drift stamp + one console.warn).</li>
+  <li><code>node --check</code> on every edited <code>.js</code> (parser, main, config, all providers incl. gemini/glm exports, package-less suite files) → clean, zero failures.</li>
+  <li><code>python3 -m py_compile bridge.py launch_studio_mcp.py</code> → clean. <code>bash -n MacOS_Start.command</code> → clean.</li>
+  <li>innerHTML audit completed: every dynamic interpolation into <code>menuEl.innerHTML</code> now escapes via <code>esc()</code> (sites/passes/host/healthTitle); providers had ZERO raw-HTML sites (arena/gemini/glm/kimi/meta/qwen-net greped clean). <code>healthClass</code> needs no escape (strict boolean comparisons → "on"/"off"/"unknown").</li>
+  <li>deepseek.js <code>hasEnd</code> switched to parser-canonical <code>P.findFirstEndM</code> — the hider and the parser now agree on what an MCP end marker is, including mixed separators (§B27). <code>findFirstEndM</code> sets <code>lastIndex</code> explicitly on every call (single-threaded, never spans an await), so the shared regex is safe.</li>
+  <li>gemini.js composer insert: <code>insertText</code>/<code>insertLineBreak</code> false-return now throws descriptively (§B24); <code>node --check</code> clean. NOT exercised in a live Gemini tab (none in this environment) — the failure path is protected by inspection + the retry path, stated plainly.</li>
+  <li>qwen-net.js: tap clones the body only when <code>res.ok</code> (§B25); <code>node --check</code> clean. Not reproduced against a live 401/429/500 — inspection only, stated plainly.</li>
+  <li>overlay.css: new <code>@media (max-width: 560px)</code> compaction appended (additive; ≤560px only). <b>Not verified in any browser</b> — flagged honestly in §C.11 and §C.24.</li>
+  <li>Version sweep: <code>grep</code> confirms no 1.5.6 references remain outside the historical "New in 1.5.6" / "[1.5.6]" sections (README.md:86/95-97, CHANGELOG.md:5/53, extension README Diagnostics table).</li>
+  <li>Test-count drift in this very document was fixed during pass 2: §A rows for test-parser (127→~150 lines, 43→50 cases) and test-chatgpt.js, plus rows 38–42 for the five new files — the "stale-by-construction" class now has a written suggestion (§C.24.8) instead of silent recurrence.</li>
+  <li><code>git status</code> after all pass-2 edits: 33 modified + 5 untracked paths (38 total) — every file pass 2 touched is listed in §A; nothing outside the table was modified.</li>
+</ol>
 <p class="muted">Environment limits: no Roblox Studio, no live AI tabs, no Windows/macOS hosts. Interactive extension behaviour was reviewed statically; items that would change it without live validation were deliberately left out (see §C).</p>
 </div>
 
 <footer>
-ZeroScript-Free · code review &amp; upgrade pass · 2026-12-01 · branch arena/7260e7b2-zeroscript-demo-master · produced by an Arena agent; all commands above were actually executed. Files changed: 31 of 35 source files (LICENSE + 3 PNGs deliberately untouched) + CODE_REVIEW.html added as this report = 32 paths touched. The repo-root zip was not modified. Tests: 43/43 parser · 9/9 chatgpt · 0 syntax errors · bridge live-smoke-tested on loopback.
+ZeroScript-Free · code review &amp; upgrade — pass 2 · 2026-12-01 · branch arena/7260e7b2-zeroscript-demo-master · produced by an Arena agent; all commands above were actually executed (pass 1 and pass 2 logs are both above, unedited). Pass 2 touched 38 paths: every source file in the tree now carries its pass-2 change, 3 PNGs were losslessly re-encoded, 5 new test/tooling files were added (package.json, test-config, test-manifest, test-meters, test-cm-drift), and LICENSE + the repo-root zip remain deliberately untouched. Tests: 50/50 parser · 10/10 chatgpt · 17/17 config · manifest guard PASS · 19/19 meters · 6/6 cm-drift · 0 syntax errors. Pass 1 remains documented verbatim above; this document is the cumulative two-pass record.
 </footer>
 
 </div>

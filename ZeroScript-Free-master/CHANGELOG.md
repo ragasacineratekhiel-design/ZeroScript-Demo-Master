@@ -2,6 +2,54 @@
 
 All notable changes to ZeroScript Free are documented here.
 
+## [1.5.7] - 2026-12-01
+
+### Fixed
+- **Gemini: a rejected composer insert is no longer silent.** The composer fill
+  (`insertText` / `insertLineBreak`) reported refusal only with a `false` return
+  value, which was ignored - so on some pages the composer shipped PARTIAL or
+  EMPTY while the agent believed it had sent the full command. Both calls now
+  fail loudly, and the retry/abort path shows the injection error instead of
+  sending blank.
+- **ChatGPT / Kimi: an unavailable selection is a descriptive error.** Both
+  `getSelection()` sites throw a named error when the browser returns null
+  (matches the Gemini fix). ChatGPT's `selectAll()` throws a descriptive error
+  saying the selection is unavailable.
+- **Qwen: an HTTP error is no longer read as a reply.** The fetch tap cloned the
+  response body even on 4xx/5xx, so an empty/error body was folded into the tap
+  state as an empty turn (the DOM stays the source of truth, but the tap is no
+  longer polluted). The tap now only consumes successful responses.
+- **ChatGPT: built-in code-mirror tiles self-diagnose drift.** When ChatGPT
+  ships a new tile build and `tile.expando` disappears, the extension marks
+  `document.documentElement.dataset.zsCmDrift` once and logs a single warning -
+  instead of silently degrading to DOM-only reads with no signal.
+- **Manifest vs. runtime hosts are guarded.** A new `test-manifest.js` asserts
+  every provider host is permitted by `manifest.json` and every declared file
+  exists; `npm test` runs the full suite (parser, chatgpt, config, manifest,
+  meter equivalence, cm-drift).
+
+### Performance
+- **Meter polling no longer allocates a reply string per tick.** ChatGPT,
+  Qwen, Arena, Kimi and Meta AI all gained a length-only `textLengthWithout()`
+  twin that walks the DOM counting characters (skipping excluded subtrees)
+  instead of building and throwing away a full copy of the reply every poll.
+  Meta's is fully allocation-free (counts inside the JSON-viewer cleaner and
+  `<pre>` blocks without materialising either). GLM's twin is covered by the
+  same equivalence suite.
+- **DeepSeek: assistant reading builds its parts array up front.** `readAssistant`
+  pre-allocates and joins once (fewer intermediate arrays/strings on long
+  code-heavy turns).
+
+### Changed / Docs
+- **README / version strings synced to 1.5.7** (`manifest.json` and the bridge
+  already declared 1.5.7; the READMEs still said 1.5.6).
+- **config.js is now require-able in Node for unit tests** (`test-config.js`
+  pins toolCategory classification, prompt building under garbage options,
+  feedback-string resolution, and schema compaction).
+- **Narrow viewports get a compact bar.** Below 560px the bar monogram-collapses
+  ("ZS"), drops the version tag and tightens paddings so the Start button is
+  never pushed off-screen.
+
 ## [1.5.6] - 2026-12-01
 
 ### Security

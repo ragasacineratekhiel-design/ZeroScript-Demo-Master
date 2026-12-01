@@ -70,6 +70,24 @@ Smoke tests (plain Node, no dependencies - run them from this directory):
 
 Both print `PASS`/`FAIL` per case and exit non-zero on failure.
 
+## Diagnostics (for developers)
+
+`npm test` runs six Node suites with no browser and no build step:
+
+| Suite | What it guards |
+|---|---|
+| `test-parser.js` | Command parser: END_M matching, tool-call extraction, open/closed blocks, fence handling |
+| `test-chatgpt.js` | ChatGPT tile adapter: code-mirror line accounting, excludeSel skipping, cm-drift probe, selectAll guard |
+| `test-config.js` | config.js: toolCategory classification, garbage-option prompt building, feedback strings |
+| `test-manifest.js` | manifest.json hosts vs PROVIDER_URLS, declared files exist |
+| `test-meters.js` | Every provider's length-only `textLengthWithout()` matches its string builder, char-for-char |
+| `test-cm-drift.js` | chatgpt-cm drift self-diagnostic sets `data-zs-cm-drift` exactly once |
+
+Open the bar's DevTools console and watch for a single `[zs] cm-drift` warning:
+it means ChatGPT shipped a new tile build and the tile adapter degraded to
+DOM-only reads. The attribute `document.documentElement.dataset.zsCmDrift` is
+set at the same time.
+
 ## Support
 
 ☕ [Ko-fi](https://ko-fi.com/sebattfg) - Robux tip passes available in the extension panel

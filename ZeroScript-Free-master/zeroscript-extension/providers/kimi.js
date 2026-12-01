@@ -102,6 +102,21 @@ const ZSProvider = (() => {
   const isAssistantItem = (item) => !!item && item.matches && item.matches(S.assistantItem);
 
   // Walk an element's text, skipping our own chip and any excluded subtree.
+  // Length-only twin of textWithout for the HOT PATH (streamLen/sampleStream
+  // run on every generation poll): identical skip rules, never concatenates.
+  function textLengthWithout(root, excludeSel) {
+    if (!root) return 0;
+    const skip = ".zs-chip" + (excludeSel ? ", " + excludeSel : "");
+    let n = 0;
+    const walk = (node) => {
+      if (node.nodeType === 3) { n += node.nodeValue.length; return; }
+      if (node.nodeType !== 1) return;
+      if (node.matches && node.matches(skip)) return;
+      for (const c of node.childNodes) walk(c);
+    };
+    walk(root);
+    return n;
+  }
   function textWithout(root, excludeSel) {
     if (!root) return "";
     const skip = ".zs-chip" + (excludeSel ? ", " + excludeSel : "");
@@ -332,13 +347,16 @@ const ZSProvider = (() => {
     const md = bodyEl(item);
     return md ? textWithout(md, ".zs-chip") : "";
   }
-  const streamLen = (item) =>
-    streamText(item === undefined ? lastAssistant() : item).length;
+  const streamLen = (item) => {
+    const md = bodyEl(item === undefined ? lastAssistant() : item);
+    return md ? textLengthWithout(md, ".zs-chip") : 0;
+  };
 
   let _streamMax = -1, _streamAt = 0, _streamItem = null;
   function sampleStream() {
     const item = lastAssistant();
-    const len = streamText(item).length;
+    const md = bodyEl(item);
+    const len = md ? textLengthWithout(md, ".zs-chip") : 0;
     const now = Date.now();
     if (item !== _streamItem || len < _streamMax - 400) {
       _streamItem = item; _streamMax = len; _streamAt = now; return;
@@ -405,6 +423,7 @@ const ZSProvider = (() => {
   function setEditorText(ed, text) {
     ed.focus();
     const sel = window.getSelection();
+    if (!sel) throw new Error("Kimi composer selection unavailable (getSelection() returned null)");
     const range = document.createRange();
     range.selectNodeContents(ed);
     sel.removeAllRanges();
@@ -800,6 +819,8 @@ const ZSProvider = (() => {
     allItems, isUserItem, isAssistantItem, itemText, classifyText,
     assistantCount, userCount, lastAssistant, readAssistant,
     streamLen, snapshot,
+    textWithout,
+    textLengthWithout,
     // composer / state
     getEditor, editorText, chatIsEmpty, isFreshChat, composerFrame, gateTarget, barAnchor,
     setInputLock, typeAndSend, stopGeneration,

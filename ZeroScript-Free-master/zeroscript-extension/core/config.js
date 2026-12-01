@@ -378,3 +378,8 @@ IMPORTANT: Your very first action is to write \`list_commands\` with no params (
     TOOL_NOTES,
   };
 })();
+
+// Node/CommonJS escape hatch for unit tests (test-config.js). Content scripts
+// have no `module`, so this is inert in the browser.
+// eslint-disable-next-line no-undef
+if (typeof module !== "undefined" && module.exports) module.exports = ZS;

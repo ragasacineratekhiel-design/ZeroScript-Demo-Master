@@ -125,3 +125,23 @@ ok("marker match is case-insensitive", ZSParse.findLuaStart(mixedCase, 0).dm ===
 const a = ZSParse.findLuaStart(multi, 0);
 const b = ZSParse.findLuaStart(multi, 0);
 ok("global regex reuse keeps offsets stable across calls", a.pos === b.pos && a.dm === b.dm);
+
+// ── 2026-12-01 (pass 2): case-insensitive MCP_TOOL end marker, no toLowerCase copy ──
+ok("findFirstEndM finds upper end marker", ZSParse.findFirstEndM('###MCP_TOOL### {"command":"x"} ###END_MCP_TOOL###', 0) === 31);
+{
+  const r = '###MCP_TOOL### hello ###End-mcp_tool### done';
+  ok("findFirstEndM finds dash variant mixed case", ZSParse.findFirstEndM(r, 0) === r.indexOf("###End-mcp_tool###"));
+}
+{
+  const r = '###END_MCP_TOOL### and again ###end-mcp_tool###';
+  ok("findFirstEndM respects from offset", ZSParse.findFirstEndM(r, 10) === r.lastIndexOf("###end-mcp_tool###"));
+}
+ok("findFirstEndM returns -1 when absent", ZSParse.findFirstEndM('###MCP_TOOL### never closed', 0) === -1);
+{
+  const out = ZSParse.parseToolCalls('###MCP_TOOL###\n{"command":"get_studio_state"}\n###End-MCP_Tool###');
+  ok("parseToolCalls parses mixed-case end marker", out.length === 1 && out[0].tool === "get_studio_state");
+}
+ok("hasOpenToolBlock sees closed mixed-case block as closed",
+   ZSParse.hasOpenToolBlock('###MCP_TOOL###\n{"command":"get_studio_state"}\n###End-MCP_Tool###') === false);
+ok("hasOpenToolBlock sees unclosed block as open",
+   ZSParse.hasOpenToolBlock('###MCP_TOOL###\n{"command":"get_studio_state"}\n') === true);

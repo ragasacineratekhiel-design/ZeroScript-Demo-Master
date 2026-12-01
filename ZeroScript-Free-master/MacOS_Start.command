@@ -106,8 +106,15 @@ echo "  [3/3] Starting bridge..."
 # new instance would fail to bind - free it first. ONLY kill a process that is
 # PROVABLY another bridge.py (via its command line) - an unrelated app that
 # happens to sit on the port must never be killed by this launcher.
+OLD_PIDS=""
 if command -v lsof >/dev/null 2>&1; then
     OLD_PIDS="$(lsof -ti "tcp:$BRIDGE_PORT" -s TCP:LISTEN 2>/dev/null || true)"
+elif command -v ss >/dev/null 2>&1; then
+    # Linux without lsof: ss -ltnp prints users:(("python3",pid=123,fd=3)).
+    # pid visible only for processes this user may inspect - exactly our case.
+    OLD_PIDS="$(ss -ltnpH "sport = :$BRIDGE_PORT" 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u)"
+fi
+if [ -n "$OLD_PIDS" ]; then
     for OLD_PID in $OLD_PIDS; do
         CMDLINE="$(ps -p "$OLD_PID" -o command= 2>/dev/null || true)"
         case "$CMDLINE" in

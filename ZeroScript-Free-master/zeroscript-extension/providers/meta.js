@@ -228,10 +228,10 @@ const ZSProvider = (() => {
       if (node.nodeType !== 1) return;
       if (node.matches && node.matches(skip)) return;
       if (node.matches && node.matches(S.codeWrap) && !node.querySelector("pre")) {
-        n += cleanJsonViewer(node.textContent || "").length;
+        n += cleanJsonViewerLength(node.textContent || "");
         return;
       }
-      if (node.tagName === "PRE") { n += preText(node).length; return; }
+      if (node.tagName === "PRE") { n += preLength(node); return; }
       for (const c of node.childNodes) walk(c);
     };
     walk(root);
@@ -268,6 +268,30 @@ const ZSProvider = (() => {
     const t = text.replace(/[▲▴▶▸►▼▾◀◂]/g, "");
     const i = t.indexOf("{");
     return i > 0 ? t.slice(i) : t;
+  }
+  // Length-only exact twin of cleanJsonViewer: counts the same characters
+  // (everything from the first "{", minus the glyph set) WITHOUT materializing
+  // the cleaned string - the polling meter must never build a 20k-char copy
+  // just to measure it.
+  const VIEWER_GLYPHS = new Set(["▲", "▴", "▶", "▸", "►", "▼", "▾", "◀", "◂"]);
+  function cleanJsonViewerLength(text) {
+    const brace = text.indexOf("{");
+    const start = brace > 0 ? brace : 0;
+    let n = 0;
+    for (let i = start; i < text.length; i++) if (!VIEWER_GLYPHS.has(text[i])) n++;
+    return n;
+  }
+  // Length-only exact twin of preText (sum of line lengths + N-1 newlines, or
+  // the single-line textContent length).
+  function preLength(pre) {
+    const code = pre.querySelector("code") || pre;
+    const lines = code.children ? [...code.children].filter((c) => c.nodeType === 1) : [];
+    if (lines.length) {
+      let n = 0;
+      for (const l of lines) n += (l.textContent || "").length;
+      return n + lines.length - 1;
+    }
+    return (code.textContent || "").length;
   }
   // Rebuild a <pre>'s source: join the code element's per-line block children
   // with "\n". A single-line block (no element children) falls back to textContent.
@@ -792,6 +816,9 @@ const ZSProvider = (() => {
     allItems, isUserItem, isAssistantItem, itemText, classifyText,
     assistantCount, userCount, lastAssistant, lastAssistantId, readAssistant,
     streamLen, snapshot,
+    // Exported for the meter equivalence test.
+    textWithout,
+    textLengthWithout,
     // composer / state
     getEditor, editorText, chatIsEmpty, isFreshChat, composerFrame, barAnchor,
     // The "Agent is working…" cover is sized to coverTarget() so it blankets the

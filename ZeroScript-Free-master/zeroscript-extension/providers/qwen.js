@@ -249,6 +249,27 @@ const ZSProvider = (() => {
   // sibling divs with no inter-line text nodes, so plain textContent collapses
   // the whole block onto one line. Uses codeText() so a DISPOSED block still
   // yields its full source from the dataset cache (see the cache section above).
+  // Length-only twin of textWithout for the HOT PATH (streamLen / sampleStream
+  // run on every generation poll): same skip rules and the same codeWrap
+  // snapshot accounting, but never concatenates a single character.
+  function textLengthWithout(root, excludeSel) {
+    if (!root) return 0;
+    const skip = ".zs-chip" + (excludeSel ? ", " + excludeSel : "");
+    let n = 0;
+    const walk = (node) => {
+      if (node.nodeType === 3) { n += node.nodeValue.length; return; }
+      if (node.nodeType !== 1) return;
+      if (node.matches && node.matches(skip)) return;
+      if (node.matches && node.matches(S.codeWrap)) {
+        const code = codeText(node);
+        if (code) { n += 1 + code.length; return; }
+      }
+      for (const c of node.childNodes) walk(c);
+    };
+    walk(root);
+    return n;
+  }
+
   function textWithout(root, excludeSel) {
     if (!root) return "";
     const _t0 = (self.performance || Date).now(); // [TRACE]
@@ -510,13 +531,21 @@ const ZSProvider = (() => {
     const bd = bodyEl(item);
     return bd ? textWithout(bd, ".zs-chip") : "";
   }
-  const streamLen = (item) =>
-    streamText(item === undefined ? lastAssistant() : item).length;
+  const streamLen = (item) => {
+    const it = item === undefined ? lastAssistant() : item;
+    if (!it) return 0;
+    if (it === lastAssistant()) {
+      const net = netReplyFor(it); // network text is already in memory - .length is free
+      if (net) return net.length;
+    }
+    const bd = bodyEl(it);
+    return bd ? textLengthWithout(bd, ".zs-chip") : 0;
+  };
 
   let _streamMax = -1, _streamAt = 0, _streamItem = null;
   function sampleStream() {
     const item = lastAssistant();
-    const len = streamText(item).length;
+    const len = streamLen(item);
     const now = Date.now();
     if (item !== _streamItem || len < _streamMax - 400) {
       _streamItem = item; _streamMax = len; _streamAt = now; return;
@@ -1025,6 +1054,9 @@ const ZSProvider = (() => {
     allItems, isUserItem, isAssistantItem, itemText, classifyText,
     assistantCount, userCount, lastAssistant, lastAssistantId, itemKey, readAssistant,
     streamLen, snapshot,
+    // Exported for the meter test (equivalence with textWithout on a stub DOM).
+    textWithout,
+    textLengthWithout,
     // composer / state
     getEditor, editorText, chatIsEmpty, isFreshChat, composerFrame, gateTarget, barAnchor,
     setInputLock, typeAndSend, stopGeneration,

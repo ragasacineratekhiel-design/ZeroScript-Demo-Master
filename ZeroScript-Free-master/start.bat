@@ -1,6 +1,11 @@
 :: SPDX-License-Identifier: GPL-3.0-or-later
 @echo off
 setlocal enabledelayedexpansion
+
+REM Bridge listen port: overridable via ZS_BRIDGE_PORT (same variable bridge.py
+REM reads). Kept in one place so every check below stays consistent with the
+REM port the bridge will actually try to bind. Default: 17613.
+if not defined ZS_BRIDGE_PORT (set "BRIDGE_PORT=17613") else (set "BRIDGE_PORT=%ZS_BRIDGE_PORT%")
 chcp 65001 >nul
 title ZeroScript Bridge
 cd /d "%~dp0"
@@ -167,14 +172,14 @@ REM --- 3. Run the bridge ------------------------------------------------------
 echo.
 echo   [3/3] Starting bridge...
 
-REM If a previous bridge is already listening on 17613, say so instead of
+REM If a previous bridge is already listening on %BRIDGE_PORT% (default 17613), say so instead of
 REM silently killing it - a double-launch is easy to do by mistake (e.g.
 REM double-clicking start.bat twice) and should not look like nothing happened.
 REM ONLY kill the port holder if it is PROVABLY a bridge.py (via its command
 REM line) - an unrelated app that happens to sit on the port must never be
 REM killed here (mirrors the safeguard inside bridge.py itself).
 set "OLDPID="
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :17613 ^| findstr LISTENING 2^>nul') do (
+for /f "tokens=5" %%a in ('netstat -aon ^| findstr :%BRIDGE_PORT% ^| findstr LISTENING 2^>nul') do (
     set "OLDPID=%%a"
 )
 if defined OLDPID (
@@ -182,29 +187,29 @@ if defined OLDPID (
     for /f "usebackq delims=" %%c in (`powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter 'ProcessId=!OLDPID!' -ErrorAction SilentlyContinue ^| Select-Object -ExpandProperty CommandLine" 2^>nul`) do set "OLDCMD=%%c"
     echo !OLDCMD! ^| findstr /i /c:"bridge.py" >nul
     if errorlevel 1 (
-        echo         Port 17613 is held by pid !OLDPID!, which does not look like a
+        echo         Port %BRIDGE_PORT% is held by pid !OLDPID!, which does not look like a
         echo         ZeroScript bridge - leaving it alone. If the bridge below fails
         echo         to bind, set a different port first:  set ZS_BRIDGE_PORT=17614
-        call :log "Port 17613 held by unrelated pid !OLDPID! ^(!OLDCMD!^); not killing."
+        call :log "Port %BRIDGE_PORT% held by unrelated pid !OLDPID! ^(!OLDCMD!^); not killing."
     ) else (
         echo         A previous bridge ^(pid !OLDPID!^) is already running on this port.
         echo         Replacing it with this new instance...
-        call :log "Killing previous bridge instance (pid !OLDPID!) on port 17613."
+        call :log "Killing previous bridge instance (pid !OLDPID!) on port %BRIDGE_PORT%."
         taskkill /F /T /PID !OLDPID! >nul 2>nul
         REM Give Windows a moment to actually free the socket before we rebind it.
         timeout /t 1 /nobreak >nul
         set "STILLTHERE="
-        for /f "tokens=5" %%a in ('netstat -aon ^| findstr :17613 ^| findstr LISTENING 2^>nul') do (
+        for /f "tokens=5" %%a in ('netstat -aon ^| findstr :%BRIDGE_PORT% ^| findstr LISTENING 2^>nul') do (
             set "STILLTHERE=%%a"
         )
         if defined STILLTHERE (
             echo.
-            echo   WARNING: port 17613 is still held by pid !STILLTHERE! after trying
+            echo   WARNING: port %BRIDGE_PORT% is still held by pid !STILLTHERE! after trying
             echo   to close the previous bridge. If the bridge below fails to start,
             echo   close that process manually in Task Manager ^(or restart Windows^)
             echo   and run start.bat again.
             echo.
-            call :log "WARNING: port 17613 still held by pid !STILLTHERE! after taskkill."
+            call :log "WARNING: port %BRIDGE_PORT% still held by pid !STILLTHERE! after taskkill."
         )
     )
 )

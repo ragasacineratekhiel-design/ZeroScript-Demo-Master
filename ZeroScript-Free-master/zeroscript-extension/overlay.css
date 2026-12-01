@@ -1072,3 +1072,20 @@ html.zs-light #zs-menu input:focus-visible {
     border: 1px solid ButtonText;
   }
 }
+
+/* ── Narrow viewports (split view / small screens) ─────────────────────────
+   The bar is nowrap by design; on a phone-width viewport the brand wordmark +
+   version tag crowd the status text and push the Start button off-screen. Below
+   560px, collapse the wordmark to a "ZS" monogram, drop the version tag, and
+   trim paddings. Additive only — nothing above 560px changes. (Unverified
+   against a live narrow composer; layout-safe because every control keeps its
+   existing flex/ellipsis semantics.)
+   ─────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 560px) {
+  #zs-bar { gap: 6px; padding: 6px 8px 6px 9px; }
+  #zs-brand { font-size: 0; }
+  #zs-brand::before { content: "ZS"; font-size: 12.5px; }
+  #zs-brand .zs-free { display: none; }
+  #zs-state { font-size: 11px; gap: 5px; }
+  #zs-action { padding: 7px 10px; font-size: 12px; }
+}

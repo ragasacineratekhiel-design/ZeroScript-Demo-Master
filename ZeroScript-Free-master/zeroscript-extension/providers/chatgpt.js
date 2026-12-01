@@ -162,6 +162,44 @@ const ZSProvider = (() => {
     _cmSyncAt = now;
     try { document.dispatchEvent(new CustomEvent("zs-cm-sync")); } catch {}
   }
+  // Length-only twin of textWithout for the HOT PATH (streamLen / sampleStream
+  // run on every generation poll): identical skip rules, identical cm-line
+  // newline accounting and the same data-zs-cm fast path - but it never builds
+  // the reply string. On a big multi_edit block that is the difference between
+  // summing lengths and allocating the whole payload several times a second.
+  function textLengthWithout(root, excludeSel) {
+    if (!root) return 0;
+    syncCM(root);
+    let n = 0, started = false, endsNL = false;
+    const breakLine = () => { if (started && !endsNL) { n += 1; endsNL = true; } };
+    const addText = (s) => { if (!s) return; n += s.length; started = true; endsNL = s.endsWith("\n"); };
+    const walk = (node) => {
+      if (node.nodeType === 3) { addText(node.nodeValue); return; }
+      if (node.nodeType !== 1) return;
+      if (excludeSel && node.matches && node.matches(excludeSel)) return;
+      if (node.tagName === "BR") { addText("\n"); return; }
+      if (node.classList && node.classList.contains("cm-content")) {
+        const full = node.getAttribute("data-zs-cm");
+        if (full !== null) { breakLine(); addText(full); breakLine(); return; }
+        if (!_cmWarned) {
+          _cmWarned = true;
+          diag("cm.noTap", { note: "chatgpt-cm.js not loaded; long code blocks may be truncated" });
+        }
+      }
+      if (node.classList && node.classList.contains("cm-line")) {
+        for (const c of node.childNodes) walk(c);
+        addText("\n");
+        return;
+      }
+      const isBlock = BLOCK_TAGS.test(node.tagName);
+      if (isBlock) breakLine();
+      for (const c of node.childNodes) walk(c);
+      if (isBlock) breakLine();
+    };
+    walk(root);
+    return n;
+  }
+
   function textWithout(root, excludeSel) {
     if (!root) return "";
     syncCM(root);
@@ -375,12 +413,15 @@ const ZSProvider = (() => {
   function streamText(item) {
     return item ? textWithout(item, ".zs-chip") : "";
   }
-  const streamLen = (item) => streamText(item === undefined ? lastAssistant() : item).length;
+  const streamLen = (item) => {
+    const it = item === undefined ? lastAssistant() : item;
+    return it ? textLengthWithout(it, ".zs-chip") : 0;
+  };
 
   let _streamMax = -1, _streamAt = 0, _streamItem = null;
   function sampleStream() {
     const item = lastAssistant();
-    const len = streamText(item).length;
+    const len = item ? textLengthWithout(item, ".zs-chip") : 0;
     const now = Date.now();
     if (item !== _streamItem || len < _streamMax - 400) {
       _streamItem = item; _streamMax = len; _streamAt = now; return;
@@ -548,6 +589,7 @@ const ZSProvider = (() => {
   function selectAll(ed) {
     ed.focus();
     const sel = window.getSelection();
+    if (!sel) throw new Error("ChatGPT composer selection unavailable (getSelection() returned null)");
     const range = document.createRange();
     range.selectNodeContents(ed);
     sel.removeAllRanges();
@@ -924,6 +966,10 @@ const ZSProvider = (() => {
     // Exported for test-chatgpt.js (the Node smoke test drives it against a stub
     // DOM). The core reads replies through itemText/classifyText, not this.
     textWithout,
+    // Exported for test-chatgpt.js / test-qwen-meter equivalence checks.
+    textLengthWithout,
+    // Exported for the getSelection-guard test.
+    selectAll,
     // Vision OFF, like DeepSeek's text-only Expert tab. ChatGPT's free tier caps
     // image/file input separately from messages ("les fichiers, les images et
     // l'analyse sont indisponibles jusqu'à la réinitialisation de votre quota"),

@@ -59,6 +59,14 @@ let studioProc = null;
 // Bridge build reported in pong frames ("v"); null until the first pong, or when
 // talking to an older bridge that doesn't send one.
 let bridgeVersion = null;
+// Consecutive connections that died almost immediately count as fast fails.
+// After a few in a row, say out loud what's probably wrong - users otherwise
+// see only a permanently offline popup with no hint of why.
+let connectStartedAt = 0;
+let fastFails = 0;
+let fastFailHinted = false;
+const FAST_FAIL_MS = 2000;   // a socket that opens+closes within this window
+const FAST_FAIL_LIMIT = 3;   // ...3 times in a row -> print the diagnostic once
 
 function log(...a) {
   console.log("[zs-bg]", ...a);
@@ -69,6 +77,7 @@ function connect() {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
     return;
   }
+  connectStartedAt = Date.now();
   clearTimeout(reconnectTimer);
   try {
     ws = new WebSocket(URL);
@@ -82,6 +91,8 @@ function connect() {
     connected = true;
     reconnectDelay = RECONNECT_MIN;
     lastMessageAt = Date.now();
+    fastFails = 0;
+    fastFailHinted = false;
     log("connected to bridge");
     startHeartbeat();
     broadcastStatus();
@@ -99,6 +110,22 @@ function connect() {
   };
 
   ws.onclose = () => {
+    if (Date.now() - connectStartedAt < FAST_FAIL_MS) {
+      fastFails += 1;
+      if (fastFails >= FAST_FAIL_LIMIT && !fastFailHinted) {
+        fastFailHinted = true;
+        console.warn(
+          "[zs-bg] bridge keeps refusing the WebSocket. Most likely causes:\n" +
+          "  1. bridge.py is not running (start it, then hit Reconnect), or\n" +
+          "  2. bridge.py listens on a different port (ZS_BRIDGE_PORT - the extension\n" +
+          "     is built for 17613), or\n" +
+          "  3. the bridge is running but its Origin gate rejected this extension\n" +
+          "     (upgrade the bridge to >= 1.5.6 and reload the extension)."
+        );
+      }
+    } else {
+      fastFails = 0;
+    }
     connected = false;
     mcpAlive = false;
     studioConnected = null;

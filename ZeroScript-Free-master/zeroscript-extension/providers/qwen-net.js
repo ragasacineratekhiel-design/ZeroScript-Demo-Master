@@ -105,7 +105,12 @@
     const p = origFetch.apply(this, args);
     try {
       if (typeof url === "string" && /\/chat\/completions/i.test(url)) {
-        p.then((res) => { try { if (res && res.body) consume(res.clone()); } catch {} });
+        p.then((res) => {
+          // HTTP errors (401/429/500) carry no streamed answer - folding them would
+          // replace the tap's state with an empty turn for no reason. The page handles
+          // the error UI itself; the DOM stays the source of truth here.
+          try { if (res && res.ok && res.body) consume(res.clone()); } catch {}
+        });
       }
     } catch {}
     return p;

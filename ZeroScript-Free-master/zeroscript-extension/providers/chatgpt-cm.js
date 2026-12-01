@@ -53,32 +53,58 @@
     return t.view || (t.dom && t.dom.cmTile && t.dom.cmTile.view) || null;
   }
 
-  function docOf(content) {
-    const v = viewOf(content);
-    if (!v) return null;
-    // v.state is the public getter; viewState.state is where this build keeps it.
-    const st = v.state || (v.viewState && v.viewState.state);
-    return st && st.doc ? st.doc : null;
-  }
 
+  // Returns: "ok" (attribute fresh), "tile" (element found but the cmTile expando
+  // is gone - build drift), "error" (doc readable but toString/setAttribute threw).
   function syncOne(content) {
-    const doc = docOf(content);
-    if (!doc) return false;
+    const v = viewOf(content);
+    if (!v) return "tile";
+    const st = v.state || (v.viewState && v.viewState.state);
+    const doc = st && st.doc;
+    if (!doc) return "tile";
     const len = doc.length;
-    if (seen.get(content) === len && content.hasAttribute(ATTR)) return true;
+    if (seen.get(content) === len && content.hasAttribute(ATTR)) return "ok";
     let text;
-    try { text = doc.toString(); } catch { return false; }
+    try { text = doc.toString(); } catch { return "error"; }
     try {
       content.setAttribute(ATTR, text);
       content.setAttribute(LEN, String(len));
       seen.set(content, len);
-    } catch { return false; }
-    return true;
+    } catch { return "error"; }
+    return "ok";
+  }
+
+  // ── Build-drift self-diagnostics ──────────────────────────────────────────
+  // The cmTile/viewState/state.doc path is an undocumented ChatGPT build
+  // detail. When ChatGPT ships a rebuild without it, every sync fails and long
+  // commands silently truncate again — the exact failure this tap exists to
+  // kill, except invisible. Detect its signature (blocks present, none
+  // syncable, all missing the expando) and say so ONCE, loudly: a console
+  // warning for the user/dev console plus a data attribute on <html> that the
+  // isolated world can read (attributes cross worlds; window does not).
+  let driftReported = false;
+  function checkDrift(blocksSeen, tileMissing, synced) {
+    if (driftReported || blocksSeen === 0) return;
+    if (tileMissing === blocksSeen && synced === 0) {
+      driftReported = true;
+      try { document.documentElement.setAttribute("data-zs-cm-drift", "cmTile-expando-missing"); } catch {}
+      console.warn(
+        "[zs-cm] ChatGPT's CodeMirror expando was not found on any .cm-content block — " +
+        "the long-code-block tap is INACTIVE and long commands may truncate. " +
+        "ChatGPT likely shipped a new build; please update ZeroScript."
+      );
+    }
   }
 
   function syncAll() {
-    let n = 0;
-    for (const c of document.querySelectorAll(".cm-content")) if (syncOne(c)) n++;
+    let n = 0, blocks = 0, tileMissing = 0;
+    for (const c of document.querySelectorAll(".cm-content")) {
+      blocks++;
+      const r = syncOne(c);
+      if (r === "ok") n++;
+      else if (r === "tile") tileMissing++;
+    }
+    checkDrift(blocks, tileMissing, n);
     return n;
   }
 

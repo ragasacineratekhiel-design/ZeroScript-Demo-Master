@@ -610,9 +610,11 @@ const ZSProvider = (() => {
     if (!item) return { present: false, reply: "", thinking: "", item: null };
     const th = item.querySelector(`${S.thinking} ${S.markdown}`);
     const mds = [...item.querySelectorAll(S.markdown)].filter((m) => !m.closest(S.thinking));
+    const parts = new Array(mds.length);
+    for (let i = 0; i < mds.length; i++) parts[i] = mds[i].textContent;
     return {
       present: true,
-      reply: mds.map((m) => m.textContent).join("\n").trim(),
+      reply: parts.join("\n").trim(),
       thinking: th ? th.textContent.trim() : "",
       item,
     };
@@ -905,7 +907,11 @@ const ZSProvider = (() => {
   function findToolBlockSpot(item, chip) {
     const P = ZSParse;
     const hasStart = (t) => P.LUA_START_RE.test(t) || t.includes("###mcp_tool###");
-    const hasEnd = (t) => P.LUA_END_RE.test(t) || t.includes("###end_mcp_tool###") || t.includes("###end-mcp_tool###");
+    // Parser-canonical: same semantics as core/parser.js (END_M_RE matches any
+    // separator mix + case-insensitive), so a turn the parser can read is a turn
+    // the camouflage can hide. The old lowercase includes() missed mixed variants
+    // like ###end_mcp-tool###, leaving raw tool markup visible next to the chip.
+    const hasEnd = (t) => P.LUA_END_RE.test(t) || P.findFirstEndM(t) !== -1;
     const isJson = (t) => /\{\s*"(?:command|tool)"\s*:/.test(t);
     // DeepSeek's own DSML tool-call markup (see ZSParse.DSML_RE). It is NOT a
     // fenced block and NOT JSON - it renders as ordinary prose paragraphs - so

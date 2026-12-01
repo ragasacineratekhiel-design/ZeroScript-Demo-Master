@@ -25,6 +25,10 @@ const ZSParse = (() => {
   // every streamed chunk while a command streams, and per parse pass).
   const LUA_START_G = new RegExp(LUA_START_RE.source, "gi");
   const LUA_END_G = new RegExp(LUA_END_RE.source, "gi");
+  // Matches ###END_MCP_TOOL### plus the "end-mcp_tool" dash variant models
+  // actually emit. Case-insensitive. One shared regex: callers set lastIndex
+  // explicitly (same pattern as LUA_START_G/LUA_END_G).
+  const END_M_RE = /###\s*end[_\-]mcp[_\-]tool###/gi;
   const LUA_DEFAULT_DM = "Edit";
   const dmName = (m) => (m ? m[0].toUpperCase() + m.slice(1).toLowerCase() : LUA_DEFAULT_DM);
 
@@ -35,6 +39,15 @@ const ZSParse = (() => {
     LUA_START_G.lastIndex = from;
     const m = LUA_START_G.exec(text);
     return m ? { pos: m.index, len: m[0].length, dm: dmName(m[1]) } : { pos: -1, len: 0, dm: LUA_DEFAULT_DM };
+  }
+
+  // Index of the first ###END_MCP_TOOL###-style marker at or after `from`,
+  // case-insensitive, or -1. Avoids the toLowerCase() full-text copy the
+  // callers used to make on every parse.
+  function findFirstEndM(text, from = 0) {
+    END_M_RE.lastIndex = from;
+    const m = END_M_RE.exec(text);
+    return m ? m.index : -1;
   }
 
   // Find the first LUA end marker at or after `from`. Returns its start index or -1.
@@ -103,8 +116,7 @@ const ZSParse = (() => {
     if (ls !== -1 && findLuaEnd(r, ls + len) === -1) return true;
     const sm = r.indexOf(START_M);
     if (sm !== -1) {
-      const low = r.toLowerCase();
-      if (low.indexOf("###end_mcp_tool###", sm) === -1 && low.indexOf("###end-mcp_tool###", sm) === -1) return true;
+      if (findFirstEndM(r, sm) === -1) return true;
     }
     // An inline JSON command ({"command"/"tool": …}) whose object has NOT closed yet
     // is still being streamed (a big multi_edit can take many seconds). Treat it as
@@ -216,17 +228,7 @@ const ZSParse = (() => {
   }
 
   function parseToolCalls(r) {
-    // Lowercase for case-insensitive end-marker search. Models write
-    // ###end_mcp_tool### (underscore) or ###end-mcp_tool### (dash).
-    const rLow = r.toLowerCase();
-    const findEndM = (from) => {
-      const a = rLow.indexOf("###end_mcp_tool###", from);
-      const b = rLow.indexOf("###end-mcp_tool###", from);
-      if (a === -1 && b === -1) return -1;
-      if (a === -1) return b;
-      if (b === -1) return a;
-      return Math.min(a, b);
-    };
+    const findEndM = (from) => findFirstEndM(r, from);
     const out = [];
     let from = 0;
     while (true) {
@@ -383,7 +385,7 @@ const ZSParse = (() => {
 
   return {
     START_M, END_M, LUA_START_RE, LUA_END_RE, CMD_KEY_RE, DSML_RE,
-    findLuaStart, findLuaEnd, matchBrace, extractJson, normalizeCall,
+    findLuaStart, findLuaEnd, findFirstEndM, matchBrace, extractJson, normalizeCall,
     hasToolSignature, hasOpenToolBlock, parseToolCalls, salvageCutOff, toolNameFromText,
     isInjectedFeedback, hasCommandShape,
   };

@@ -2742,20 +2742,23 @@
     // prompt, and support (Ko-fi + Robux). Opens above the bar.
     function buildMenu() {
       const here = (P.displayName || "").toLowerCase();
+      // Escapes HTML-significant chars. Every interpolation into menuEl.innerHTML
+      // goes through this (or is a static literal), so a future dynamic value can
+      // never leak raw markup into the menu.
+      const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
       let sites = "";
       for (const s of AI_SITES) {
         const current = s.name.toLowerCase() === here;
-        const label = `<span class="zs-site-name"><span>${s.name}</span><span class="zs-site-host">${hostOf(s.url)}</span></span>`;
+        const label = `<span class="zs-site-name"><span>${esc(s.name)}</span><span class="zs-site-host">${esc(hostOf(s.url))}</span></span>`;
         sites += current
           ? `<div class="zs-site-opt zs-site-here">${label}<span class="zs-site-badge">active</span></div>`
-          : `<button class="zs-site-opt" data-u="${s.url}">${label}<span class="zs-site-go">&rarr;</span></button>`;
+          : `<button class="zs-site-opt" data-u="${esc(s.url)}">${label}<span class="zs-site-go">&rarr;</span></button>`;
       }
       let passes = "";
       for (const p of ROBUX_PASSES) {
-        passes += `<button class="zs-tip-opt zs-tip-rbx" data-u="${passUrl(p.id)}"><span class="zs-rbx-cur">R$</span>${p.robux}</button>`;
+        passes += `<button class="zs-tip-opt zs-tip-rbx" data-u="${esc(passUrl(p.id))}"><span class="zs-rbx-cur">R$</span>${esc(p.robux)}</button>`;
       }
-      const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const mergedServers = mergedMcpServers();
       // Roblox always heads the list - greyed out, no health dot (its own status
       // is already the main ZeroScript dot elsewhere) and no remove button (it's
@@ -2766,7 +2769,7 @@
         // alive === undefined -> the bridge hasn't reported this server's health
         // yet (just added/removed, still restarting) - shown neutral, not red.
         const healthClass = s.alive === true ? "on" : s.alive === false ? "off" : "unknown";
-        const healthTitle = s.alive === true ? `${s.tools || 0} tools available` : s.alive === false ? "offline" : "status unknown";
+        const healthTitle = s.alive === true ? `${esc(s.tools || 0)} tools available` : s.alive === false ? "offline" : "status unknown";
         mcpList += `<div class="zs-mcp-item"><span class="zs-mcp-health zs-mcp-health-${healthClass}" title="${healthTitle}"></span><div class="zs-mcp-info"><span class="zs-mcp-name">${esc(s.name)}</span><span class="zs-mcp-url">${esc(s.command || s.id)}</span></div><button class="zs-mcp-remove" data-id="${esc(s.id)}" title="Remove">✕</button></div>`;
       });
       menuEl.innerHTML =
@@ -3203,7 +3206,7 @@
         : "Roblox Studio not connected - open it and enable its MCP server";
       else if (studioOff) txt = "Studio not connected, enable the MCP server in Roblox Studio";
       else txt = `Connected · ${totalTools} tools ready`;
-      dot.title = txt; // full bridge detail on hover over the status dot
+      dot.title = txt + (s.bridgeVersion ? ` · bridge v${s.bridgeVersion}` : ""); // full bridge detail on hover over the status dot
       bridgeOk = ok;
       studioDown = studioOff;
       placeDown = noPlace;
@@ -4049,7 +4052,7 @@
 
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === "zs-status") {
-      ui.setStatus({ connected: msg.connected, mcpAlive: msg.mcpAlive, studio: msg.studio, studioApp: msg.studioApp, studioProc: msg.studioProc, tools: msg.tools, servers: msg.servers });
+      ui.setStatus({ connected: msg.connected, mcpAlive: msg.mcpAlive, studio: msg.studio, studioApp: msg.studioApp, studioProc: msg.studioProc, tools: msg.tools, servers: msg.servers, bridgeVersion: msg.bridgeVersion });
     }
     if (msg && msg.type === "zs-open-menu") {
       ui.openMenu(false); // from the popup's Settings button — opens at the top (Switch AI / custom prompt)

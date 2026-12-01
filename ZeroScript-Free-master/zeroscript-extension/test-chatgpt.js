@@ -139,3 +139,22 @@ ok("excluded subtree is skipped", withChip.includes("real reply") && !withChip.i
   global.document.dispatchEvent = realDispatch;
   ok("zs-cm-sync dispatch is throttled across rapid reads", dispatches <= 1);
 }
+
+// ── getSelection() returning null must surface a descriptive error ──────────
+// Pass 1 fixed this in gemini.js; pass 2 applied the same guard to chatgpt.js's
+// selectAll(). A null selection used to explode as an anonymous TypeError.
+{
+  const prev = global.window.getSelection;
+  global.window.getSelection = () => null;
+  try {
+    let threw = null;
+    const ed = el("div", {}, ["x"]);
+    ed.focus = () => {};
+    global.document.createRange = () => ({ selectNodeContents() {} });
+    try { P.selectAll(ed); } catch (e) { threw = e; }
+    ok("selectAll throws descriptively when selection is unavailable",
+       !!threw && /getSelection\(\) returned null/.test(threw.message));
+  } finally {
+    if (prev === undefined) delete global.window.getSelection; else global.window.getSelection = prev;
+  }
+}

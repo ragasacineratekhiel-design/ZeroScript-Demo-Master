@@ -83,11 +83,18 @@ Go to https://chat.deepseek.com (recommended), https://chatgpt.com, https://gemi
 - Control play-testing
 - **Remember your project across sessions** persistent project memory saved inside your place
 
+## New in 1.5.7
+
+- **Security: the local bridge refuses connections from web pages.** The Bridge listens on 127.0.0.1, and browsers treat loopback as a safe origin - which meant any website you visited could open a WebSocket to ws://127.0.0.1:17613 and drive Roblox Studio through it. The bridge now checks the handshake's Origin header: connections from web pages are rejected, and only the ZeroScript extension (or local non-browser tools) can talk to it.
+- **The launcher scripts no longer kill whatever happens to sit on the port.** start.bat and MacOS_Start.command only stop a process whose command line proves it is a bridge, and warn instead of killing anything else.
+- **Gemini no longer ships your command half-typed.** If the composer refused the insert (an empty or partial prompt would have been sent), the failure is now caught and surfaced as an error instead of silently sending whatever made it in.
+- **Faster meter reads everywhere.** The bar's progress counter no longer rebuilds a whole copy of the AI's reply on every poll - it counts characters directly from the DOM, on every provider. Long code-heavy sessions feel lighter.
+- **The extension now self-tests.** Six Node suites (`npm test`) cover the command parser, the ChatGPT tile adapter, config classification, manifest/host consistency, and meter equivalence across all providers - run them before shipping any change.
+- **Docs and version strings are in sync.** The README, changelog and extension manifest now all agree on 1.5.7.
+
 ## New in 1.5.6
 
-- **Security: the local bridge now refuses connections from web pages.** The Bridge listens on 127.0.0.1, and browsers treat loopback as a safe origin - which meant any website you visited could open a WebSocket to ws://127.0.0.1:17613 and drive Roblox Studio through it. The bridge now checks the handshake's Origin header: connections from web pages are rejected, and only the ZeroScript extension (or local non-browser tools) can talk to it.
-- **The launcher scripts no longer kill whatever happens to sit on the port.** start.bat and MacOS_Start.command used to terminate any process listening on the bridge port - even an unrelated app. They now only stop a process whose command line proves it is a bridge, and warn instead of killing anything else (matching the check the bridge itself already did).
-- **Stability fixes across the board:** a mis-typed entry in config.json no longer takes the whole bridge down at boot; a malformed command from the AI is refused cleanly instead of dropping the connection; list_tools is much faster; the in-page UI and network taps are lighter on CPU; the bar positions itself ~6x less often; reduced-motion and high-contrast users get an accessible UI.
+See [CHANGELOG.md](CHANGELOG.md) for what changed in 1.5.6 (bridge Origin rejection, launcher port-safety, UI escaping).
 
 ## New in 1.5.5
 

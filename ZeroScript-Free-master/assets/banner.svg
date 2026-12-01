@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="zs-banner-title">
+  <title id="zs-banner-title">ZeroScript — AI tools wired straight into Roblox Studio</title>
   <defs>
     <style>
       /* No remote @import (this asset must render offline and must not phone

@@ -22,6 +22,9 @@ import asyncio
 import json
 import os
 import queue
+import re
+import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -74,7 +77,7 @@ def _enable_ansi_colors():
 HOST = "127.0.0.1"
 # Keep in sync with zeroscript-extension/manifest.json "version" - printed at
 # startup so a user's terminal output alone tells us which build they're on.
-BRIDGE_VERSION = "1.5.6"
+BRIDGE_VERSION = "1.5.7"
 PORT = int(os.environ.get("ZS_BRIDGE_PORT", "17613"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(HERE, "config.json")
@@ -223,10 +226,84 @@ def action_banner(lines):
 STUDIO_MCP_PORT = 13469
 
 
-def _port_owner(port):
-    """(pid, name, path) of the process LISTENING on `port`, or None. Win32 only."""
-    if sys.platform != "win32":
+def _proc_path_posix(pid):
+    """Executable path of `pid` on POSIX, or "" when it can't be read."""
+    try:
+        if sys.platform.startswith("linux"):
+            return os.readlink(f"/proc/{pid}/exe")
+    except Exception:
+        pass
+    try:  # macOS / BSD fallback
+        out = subprocess.run(["ps", "-p", str(pid), "-o", "comm="],
+                             capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=5).stdout.strip()
+        return out
+    except Exception:
+        return ""
+
+
+def _port_owner_posix(port):
+    """(pid, name, path) of the LISTENING process on `port` via lsof (macOS and
+    most unixes) with a Linux `ss` fallback. Returns None when unidentified.
+    Every failure mode degrades to None rather than raising."""
+    # lsof (present on macOS by default; optional on Linux)
+    if shutil.which("lsof"):
+        try:
+            out = subprocess.run(
+                ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpcn"],
+                capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=8,
+            ).stdout
+        except Exception:
+            out = ""
+        pid, name = None, None
+        for line in out.splitlines():
+            if line.startswith("p") and pid is None:
+                pid = line[1:].strip()
+            elif line.startswith("c") and name is None:
+                name = line[1:].strip()
+        if pid and pid.isdigit():
+            if not name or name == "?":
+                exe = _proc_path_posix(int(pid))
+                if exe:
+                    name = os.path.basename(exe)
+            return (pid, name or "?", _proc_path_posix(int(pid)))
         return None
+    # Linux fallback: ss (iproute2). -H suppresses the header, -p needs no privs
+    # for our OWN processes; foreign processes show without the pid field, in
+    # which case we return None (honest "unknown") instead of guessing.
+    if shutil.which("ss"):
+        try:
+            out = subprocess.run(
+                ["ss", "-ltnpH", f"sport = :{port}"],
+                capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=8,
+            ).stdout
+        except Exception:
+            return None
+        # iproute2 format: users:(("python3",pid=3608,fd=3)) — name precedes pid.
+        m = re.search(r'"([^"]+)",pid=(\d+)', out)
+        if m:
+            return (m.group(2), m.group(1), _proc_path_posix(int(m.group(2))))
+        m = re.search(r"pid=(\d+)", out)
+        if m:
+            # No readable name (foreign process): fall back to the exe
+            # basename when the OS lets us read it, else stay "?" (the kill
+            # guard will then refuse — honest "unknown", never a guess).
+            pid_i = int(m.group(1))
+            exe = _proc_path_posix(pid_i)
+            return (m.group(1), os.path.basename(exe) if exe else "?", exe)
+        return None
+    return None
+
+
+def _port_owner(port):
+    """(pid, name, path) of the process LISTENING on `port`, or None.
+
+    Win32: netstat -ano + Get-Process. POSIX: lsof, falling back to ss (Linux).
+    Returns None (never raises) when the owner can't be identified."""
+    if sys.platform != "win32":
+        return _port_owner_posix(port)
     # BOTH stacks: "-p TCP" alone is IPv4-only, and a squatter listening on
     # [::1]:<port> (IPv6 loopback) was then completely invisible to this probe
     # even while Get-NetTCPConnection showed it plainly (the likely reason the
@@ -418,14 +495,28 @@ def _reclaim_studio_port(client):
 
 
 def _process_cmdline(pid):
-    """Full command line of `pid`, or "" if it can't be read. Win32 only.
+    """Full command line of `pid`, or "" if it can't be read.
 
     Used to tell OUR OWN kind of process (a python running bridge.py) apart
     from an unrelated app that merely happens to listen on the same port -
     the process NAME is just "python"/"py"/"pythonw", far too generic to kill
-    on. The command line is what proves it is a leftover bridge."""
+    on. The command line is what proves it is a leftover bridge.
+
+    POSIX: Linux reads /proc/<pid>/cmdline directly (no subprocess);
+    macOS/BSD falls back to `ps -o command=`."""
     if sys.platform != "win32":
-        return ""
+        try:
+            if sys.platform.startswith("linux"):
+                raw = open(f"/proc/{pid}/cmdline", "rb").read()
+                return raw.replace(b"\x00", b" ").decode("utf-8", "replace").strip()
+        except Exception:
+            return ""
+        try:
+            return subprocess.run(["ps", "-p", str(pid), "-o", "command="],
+                                  capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=5).stdout.strip()
+        except Exception:
+            return ""
     try:
         out = subprocess.run(
             ["powershell", "-NoProfile", "-Command",
@@ -437,6 +528,16 @@ def _process_cmdline(pid):
     except Exception:
         return ""
     return (out or "").strip()
+
+
+def _kill_pid(pid):
+    """SIGTERM/taskkill `pid`. POSIX uses SIGTERM (the bridge handles it as a
+    clean stop); Win32 uses taskkill /F (no signal semantics)."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/PID", str(pid)],
+                       capture_output=True, text=True, timeout=8)
+        return
+    os.kill(int(pid), signal.SIGTERM)
 
 
 def _reclaim_bridge_port():
@@ -478,8 +579,7 @@ def _reclaim_bridge_port():
     log(f"port {PORT} is held by a leftover ZeroScript bridge (pid {pid_i}) from a "
         "previous session - killing it so this one can start.", "yl")
     try:
-        subprocess.run(["taskkill", "/F", "/PID", str(pid_i)],
-                       capture_output=True, text=True, timeout=8)
+        _kill_pid(pid_i)
     except Exception as e:
         log(f"could not kill the leftover bridge (pid {pid_i}): {e}", "rd")
         return False
@@ -509,8 +609,7 @@ def _kill_port_squatter():
         log("    StudioMCP connected to it instead of Roblox Studio - that is why "
             "there are 0 tools.", "yl")
         try:
-            subprocess.run(["taskkill", "/F", "/PID", str(pid)],
-                           capture_output=True, text=True, timeout=8)
+            _kill_pid(int(pid))
         except Exception as e:
             log(f"could not kill '{name}': {e}", "rd")
             return False, name
@@ -598,10 +697,17 @@ def check_studio_port():
     log(f"port {STUDIO_MCP_PORT} (Studio's MCP port) is held by a non-Roblox process:", "yl")
     log(f"    {name} (pid {pid})  {where}", "yl")
     log("    This will block Studio's tools (the bridge will see 0 tools).", "yl")
-    try:
-        ans = input("    Kill this process so Studio can use the port? [y/N] ").strip().lower()
-    except (EOFError, KeyboardInterrupt):
+    if not sys.stdin.isatty():
+        # Headless launch (piped/redirected stdin, service managers): input()
+        # would block forever on a prompt nobody can see or answer. Default to
+        # the safe answer and say so, instead of hanging the boot silently.
+        log("    stdin is not a terminal - not prompting (default: keep it).", "yl")
         ans = ""
+    else:
+        try:
+            ans = input("    Kill this process so Studio can use the port? [y/N] ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            ans = ""
     if ans in ("y", "yes", "o", "oui"):
         try:
             subprocess.run(["taskkill", "/F", "/PID", str(pid)],

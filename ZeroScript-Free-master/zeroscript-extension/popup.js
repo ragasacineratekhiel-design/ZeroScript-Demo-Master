@@ -68,6 +68,61 @@ document.getElementById("restart").addEventListener("click", (e) => {
     setTimeout(refresh, 600);
   });
 });
+// ── Diagnostics ───────────────────────────────────────────────────────────
+// One-click snapshot for support: everything a maintainer needs to triage a
+// "it doesn't connect / Studio shows 0 tools" report, copied as plain text.
+// No network calls, no personal data beyond the UA string and MCP state.
+function setDiagMsg(text) {
+  const el = document.getElementById("diagmsg");
+  el.textContent = text;
+  el.style.opacity = "1";
+  setTimeout(() => { el.style.opacity = "0"; }, 2500);
+}
+function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text);
+  }
+  // Fallback for contexts where the async Clipboard API is unavailable.
+  return new Promise((resolve, reject) => {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch {}
+    ta.remove();
+    ok ? resolve() : reject(new Error("execCommand('copy') was refused"));
+  });
+}
+document.getElementById("copydiag").addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "status" }, (s) => {
+    if (chrome.runtime.lastError) {
+      setDiagMsg("Background unreachable - reload the extension.");
+      return;
+    }
+    const m = chrome.runtime.getManifest();
+    const lines = [
+      "ZeroScript diagnostics @ " + new Date().toISOString(),
+      "extension: " + m.name + " v" + m.version,
+      "bridge: " + (s && s.bridgeVersion ? "v" + s.bridgeVersion : "unknown (bridge older than 1.5.6?)"),
+      "connected: " + !!(s && s.connected),
+      "mcpAlive: " + !!(s && s.mcpAlive),
+      "studio: " + (!s || s.studio === null ? "unknown" : s.studio),
+      "studioApp: " + ((s && s.studioApp) || "-"),
+      "studioProc: " + ((s && s.studioProc) || "-"),
+      "tools: " + ((s && s.tools) ?? 0),
+      "servers: " + ((((s && s.servers) || [])
+        .map((x) => x.id + ": alive=" + x.alive + " tools=" + x.tools).join(" | ")) || "-"),
+      "userAgent: " + navigator.userAgent,
+    ];
+    copyText(lines.join("\n"))
+      .then(() => setDiagMsg("Diagnostics copied - paste them anywhere."))
+      .catch((e) => setDiagMsg("Copy failed: " + ((e && e.message) || e)));
+  });
+});
+
 document.getElementById("kofi").addEventListener("click", () => {
   chrome.tabs.create({ url: KOFI_URL });
 });

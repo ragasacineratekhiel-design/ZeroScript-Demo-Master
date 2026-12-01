@@ -145,8 +145,12 @@ def find_studio_mcp() -> Optional[Path]:
 
 def main() -> int:
     exe = find_studio_mcp()
-    binary_name = "StudioMCP" if sys.platform == "darwin" else "StudioMCP.exe"
     if not exe:
+        if not (sys.platform == "darwin" or sys.platform.startswith("win")):
+            # find_studio_mcp already explained that this platform is unsupported;
+            # don't append the misleading "open Roblox Studio" hint on top of it.
+            return 1
+        binary_name = "StudioMCP" if sys.platform == "darwin" else "StudioMCP.exe"
         sys.stderr.write(
             f"launch_studio_mcp: no {binary_name} found. Open Roblox Studio and "
             "enable 'Studio as MCP server' (Assistant Settings > MCP Servers).\n"
@@ -154,7 +158,14 @@ def main() -> int:
         return 1
     sys.stderr.write(f"launch_studio_mcp: using {exe}\n")
     sys.stderr.flush()
-    proc = subprocess.Popen([str(exe)] + sys.argv[1:])
+    try:
+        # The binary can vanish between the is_file() check and exec (Studio
+        # auto-update replaces the version folder mid-launch), or exist but not
+        # be executable. Surface that as one clean line, not a traceback.
+        proc = subprocess.Popen([str(exe)] + sys.argv[1:])
+    except OSError as e:
+        sys.stderr.write(f"launch_studio_mcp: could not start {exe}: {e}\n")
+        return 1
 
     # If the bridge is stopped (Ctrl+C, taskkill), this launcher dies with it -
     # make sure the StudioMCP child we spawned does NOT get orphaned and keep
