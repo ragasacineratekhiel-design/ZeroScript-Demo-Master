@@ -48,8 +48,8 @@ const ZSProvider = (() => {
     carousel: '[role="region"][aria-roledescription="carousel"]',
     slide: '[aria-roledescription="slide"]',
     codeWrap: "div.not-prose",     // fenced-code wrapper inside .prose
-    sendAria: /send message|envoyer/i,
-    stopAria: /stop generation|arr[êe]ter/i,
+    sendAria: /send( message)?|submit( message)?|envoyer|soumettre/i,
+    stopAria: /stop( generation)?|arr[êe]ter|interrompre|stoppen/i,
     errorSurfaces:
       '[role="alert"],[class*="toast"],[class*="error"],[class*="alert"],[data-sonner-toast]',
   };
@@ -86,10 +86,38 @@ const ZSProvider = (() => {
   // A turn = a direct child of the message <ol> that carries `mx-auto` and a
   // .prose body (the trailing .h-0 spacer has neither). User turns are right-
   // aligned (`justify-end`); everything else is an assistant turn.
-  const listEl = () =>
-    document.querySelector(S.list) ||
-    [...document.querySelectorAll("ol")].find((o) => o.querySelector(S.box)) ||
-    null;
+  // Selector candidates for the redesigned chat interface (2026): the message
+  // list used to be <ol class="… flex-col-reverse …">. The class tuple may have
+  // changed; try the legacy tag first, then generic containers carrying a
+  // col-reverse-ish class, then role="log" (a common semantic for chat lists),
+  // then a bare <ol> holding at least one .prose. First hit wins; logs via the
+  // init() probe so a user report pins which candidate resolved.
+  const LIST_CANDIDATES = [
+    S.list,
+    'ol[class*="col-reverse"]',
+    '[class*="flex-col-reverse"]',
+    'div[class*="col-reverse"]',
+  ];
+  const listEl = () => {
+    // role="log" is a semantic signal on its own (a sequential live region - the
+    // chat transcript), so it does NOT require a .prose child; the class-based
+    // candidates are structural guesses and do.
+    try { const el = document.querySelector('[role="log"]'); if (el) return el; } catch {}
+    for (const sel of LIST_CANDIDATES) {
+      try {
+        const el = document.querySelector(sel);
+        if (el && el.querySelector(S.box)) return el;
+      } catch {}
+    }
+    return [...document.querySelectorAll("ol")].find((o) => o.querySelector(S.box)) || null;
+  };
+  // First element matching any candidate; null otherwise. Shared by list + others.
+  const firstEl = (sels) => {
+    for (const sel of sels) {
+      try { const el = document.querySelector(sel); if (el) return el; } catch {}
+    }
+    return null;
+  };
 
   // True when a turn is an A/B comparison carousel (two candidate slides). Such a
   // turn carries no `mx-auto` but holds the carousel region, so we must accept it
@@ -99,10 +127,23 @@ const ZSProvider = (() => {
   function domTurns() {
     const ol = listEl();
     if (!ol) return [];
-    return [...ol.children].filter(
+    const kids = [...ol.children];
+    const marked = kids.filter(
       (c) =>
         (c.classList.contains("mx-auto") || isCarouselItem(c)) &&
         c.querySelector(S.box)
+    );
+    if (marked.length) return marked;
+    // Redesigned DOM may have dropped the mx-auto marker: accept every child
+    // that holds a .prose body and is not a pure layout spacer (h-0).
+    const withProse = kids.filter((c) => c.querySelector(S.box) && !c.classList.contains("h-0"));
+    if (withProse.length) return withProse;
+    // Last resort when .prose is gone too: the message list only ever holds turn
+    // subtrees (chrome lives outside it), so any non-spacer child with real text
+    // or media is a turn. Logged once so we know this fallback is doing the work.
+    diag("arena.turns.deepFallback", {});
+    return kids.filter(
+      (c) => !c.classList.contains("h-0") && ((c.textContent || "").trim().length > 0 || !!c.querySelector("img, video, canvas, audio"))
     );
   }
 
@@ -118,7 +159,10 @@ const ZSProvider = (() => {
   }
 
   // A carousel container is never right-aligned, so it classifies as assistant.
-  const isUserItem = (item) => !!item && item.classList.contains("justify-end");
+  const isUserItem = (item) =>
+    !!item &&
+    (item.classList.contains("justify-end") ||
+      (item.matches && item.matches('[data-role="user"],[data-author="user"],[data-turn="user"]')));
   const isAssistantItem = (item) => !!item && !isUserItem(item);
 
   // ── Chip anchor ───────────────────────────────────────────────────────────
@@ -239,20 +283,31 @@ const ZSProvider = (() => {
   const assistantCount = () => assistantItems().length;
   const userCount = () => allItems().filter(isUserItem).length;
 
-  // The composer textarea = the ONLY <textarea> inside a <form> (other page
-  // textareas are recaptcha/aria-hidden). Scope away ZeroScript's own settings
-  // textarea (#zs-root) so the send hooks' "not on a chat page" guard holds on
-  // login/OAuth pages that have no site composer.
+  // The composer. Legacy: the ONLY <textarea> inside a <form> (other page
+  // textareas are recaptcha/aria-hidden). Redesigned build (2026) may swap the
+  // textarea for a contenteditable (Lexical/ProseMirror) - support both.
+  // Scope away ZeroScript's own settings textarea (#zs-root) so the send
+  // hooks' "not on a chat page" guard holds on login/OAuth pages.
+  const EDITOR_CANDIDATES = [
+    "form textarea",
+    "form [contenteditable='true']",
+    "form [role='textbox']",
+    "form div[contenteditable='true']",
+    "[contenteditable='true'][role='textbox']",
+  ];
   const getEditor = () => {
-    for (const e of document.querySelectorAll("form textarea")) {
-      if (!e.closest("#zs-root")) return e;
+    for (const sel of EDITOR_CANDIDATES) {
+      for (const e of document.querySelectorAll(sel)) {
+        if (!e.closest("#zs-root")) return e;
+      }
     }
     return null;
   };
   const editorText = () => {
     const e = getEditor();
     if (!e) return "";
-    return e.value != null ? e.value : e.textContent || "";
+    const tag = (e.tagName || "").toUpperCase();
+    return tag === "TEXTAREA" ? (e.value ?? "") : e.textContent || "";
   };
 
   const lastAssistant = () => {
@@ -313,6 +368,12 @@ const ZSProvider = (() => {
   function setInputLock(on) {
     const ed = getEditor();
     if (!ed) return;
+    const isTextarea = (ed.tagName || "").toUpperCase() === "TEXTAREA";
+    if (!isTextarea) {
+      ed.setAttribute("contenteditable", on ? "false" : "true");
+      if (on) ed.setAttribute("data-zs-locked", "1"); else ed.removeAttribute("data-zs-locked");
+      return;
+    }
     if (on) {
       if (!ed.dataset.zsPlaceholder) ed.dataset.zsPlaceholder = ed.getAttribute("placeholder") || "";
       ed.setAttribute("readonly", "");
@@ -326,8 +387,18 @@ const ZSProvider = (() => {
   // ── Action button (send / stop) ───────────────────────────────────────────
   const ariaOf = (b) => b.getAttribute("aria-label") || "";
   const allButtons = () => [...document.querySelectorAll("button")];
-  const sendButton = () =>
-    allButtons().find((b) => S.sendAria.test(ariaOf(b)) && b.offsetParent !== null) || null;
+  const sendButton = () => {
+    const byAria = allButtons().find((b) => S.sendAria.test(ariaOf(b)) && b.offsetParent !== null);
+    if (byAria) return byAria;
+    // Redesigned build may have renamed the aria-label entirely: the composer's
+    // visible submit-type button is the send action. Logged so we know the
+    // fallback is what fired.
+    const form = getEditor();
+    const scope = form && form.closest ? form.closest("form") || document : document;
+    const submit = [...scope.querySelectorAll('button[type="submit"]')].find((b) => b.offsetParent !== null);
+    if (submit) diag("arena.send.submitFallback", {});
+    return submit || null;
+  };
   const stopButton = () =>
     allButtons().find((b) => S.stopAria.test(ariaOf(b)) && b.offsetParent !== null) || null;
 
@@ -433,6 +504,27 @@ const ZSProvider = (() => {
     return text.slice(0, headLen) + marker + text.slice(text.length - tailLen);
   }
 
+  // Contenteditable path for a redesigned composer (Lexical/ProseMirror, if
+  // the textarea is gone): select-all + document.execCommand("insertText"),
+  // chunked by line so a 100 KB+ dump never becomes one uninterruptible edit
+  // burst (same pattern as Gemini; the page stays clickable while it fills).
+  const INSERT_CHUNK_LINES = 120;
+  async function injectContentEditable(el, text) {
+    const sel = window.getSelection && window.getSelection();
+    if (!sel) throw new Error("Arena composer selection unavailable (getSelection() returned null)");
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    const lines = String(text).split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i]) document.execCommand("insertText", false, lines[i]);
+      if (i < lines.length - 1) document.execCommand("insertLineBreak");
+      if (i && i % INSERT_CHUNK_LINES === 0) await sleep(0);
+    }
+  }
+
   // React-controlled <textarea>: set .value via the native prototype setter so
   // React's onChange fires, dispatch an input event, wait for the submit button
   // to re-enable, then click it (Enter would insert a newline).
@@ -448,7 +540,13 @@ const ZSProvider = (() => {
     const editor = getEditor();
     if (!editor) throw new Error("Arena input box not found");
     editor.focus();
-    setTextareaValue(editor, truncateForSend(text));
+    const finalText = truncateForSend(text);
+    if ((editor.tagName || "").toUpperCase() === "TEXTAREA") {
+      setTextareaValue(editor, finalText);
+    } else {
+      diag("arena.inject.contenteditable", { len: finalText.length });
+      await injectContentEditable(editor, finalText);
+    }
     if (images && images.length) tagImages(images);
     diag("arena.tas.enter", {
       textLen: (text || "").length,
@@ -544,7 +642,7 @@ const ZSProvider = (() => {
   const MODE_RE = /\b(direct|battle|agent|side by side)\b/i;
   const SUPPORTED_MODES = new Set(["direct"]);
   function currentMode() {
-    for (const c of document.querySelectorAll('button[role="combobox"]')) {
+    for (const c of document.querySelectorAll('[role="combobox"]')) {
       if (c.offsetParent === null) continue;
       const m = (c.textContent || "").trim().toLowerCase().match(MODE_RE);
       if (m) return m[1];
@@ -610,7 +708,7 @@ const ZSProvider = (() => {
     if (activeUnsupportedMode()) return; // Build Apps / Search / Image route - leave alone
     let combo = null;
     for (let i = 0; i < 60 && !combo; i++) { // up to ~15s for post-login load
-      combo = [...document.querySelectorAll('button[role="combobox"]')].find((x) => x.offsetParent !== null) || null;
+      combo = [...document.querySelectorAll('[role="combobox"]')].find((x) => x.offsetParent !== null) || null;
       if (!combo) await sleep(250);
     }
     if (!combo || /direct/i.test(combo.textContent || "")) return; // gone or already Direct
@@ -710,7 +808,7 @@ const ZSProvider = (() => {
     try {
       for (const el of document.querySelectorAll(S.errorSurfaces)) {
         if (el.offsetParent === null) continue;
-        if (el.closest(S.list)) continue; // inside a chat turn ⇒ model content
+        if (el.closest("ol, [role='log']")) continue; // inside a chat turn ⇒ model content
         const t = (el.innerText || "").trim();
         if (t.length > 8 && t.length < 600 && RE.contextLimit.test(t)) return t.slice(0, 240);
       }
@@ -821,8 +919,11 @@ const ZSProvider = (() => {
         if (!getEditor()) return;
         const btn = e.target && e.target.closest && e.target.closest("button");
         if (!btn) return;
-        if (S.stopAria.test(ariaOf(btn))) { handlers.onNativeStop(); return; }
-        if (!S.sendAria.test(ariaOf(btn))) return;
+        const stopB = stopButton(), sendB = sendButton();
+        const isStopBtn = (stopB && (btn === stopB || stopB.contains(btn))) || S.stopAria.test(ariaOf(btn));
+        const isSendBtn = (sendB && (btn === sendB || sendB.contains(btn))) || S.sendAria.test(ariaOf(btn));
+        if (isStopBtn) { handlers.onNativeStop(); return; }
+        if (!isSendBtn) return;
         if (btn.disabled || btn.getAttribute("aria-disabled") === "true") return;
         if (handlers.isBlocked()) return;
         if (!handlers.isStarted()) {
@@ -902,7 +1003,38 @@ const ZSProvider = (() => {
     // increases for every new reply - the core's watcher uses this to refuse
     // finalizing before this send's reply turn exists.
     reliableCounts: true,
-    init({ diag: d } = {}) { if (d) diag = d; try { restoreDirectOnce(); } catch {} },
+    init({ diag: d } = {}) {
+      if (d) diag = d;
+      try { restoreDirectOnce(); } catch {}
+      // One-shot drift probe (see providers/gemini.js + chatgpt-cm.js): the
+      // 2026 redesign renamed the composer/list chrome. Log exactly which
+      // candidates resolve on THIS page; stamp <html data-zs-arena-drift> when
+      // nothing resolves. Never throws, never repeats, never blocks anything.
+      try {
+        setTimeout(() => {
+          try {
+            const ed = getEditor();
+            const list = listEl();
+            const proseKids = list ? [...list.children].filter((c) => c.querySelector(S.box)).length : -1;
+            const turns = domTurns().length;
+            const info = {
+              editor: ed ? (ed.tagName || "?").toLowerCase() : null,
+              turns,
+              send: !!sendButton(),
+              stop: !!stopButton(),
+              listRole: list ? (list.getAttribute("role") || list.tagName.toLowerCase()) : null,
+              proseKids,
+              url: location.pathname,
+            };
+            diag("arena.probe", info);
+            if (!ed) {
+              document.documentElement.setAttribute("data-zs-arena-drift", "composer-not-found");
+              console.warn("[zs] arena.probe: composer not found - Arena may have redesigned; selectors need updating (see data-zs-arena-drift).", info);
+            }
+          } catch (e) { diag("arena.probe_err", { msg: String(e && e.message || e) }); }
+        }, 3500);
+      } catch {}
+    },
     // turns
     allItems, isUserItem, isAssistantItem, itemText, classifyText,
     assistantCount, userCount, lastAssistant, lastAssistantId, readAssistant,

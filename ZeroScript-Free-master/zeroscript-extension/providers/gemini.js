@@ -4,22 +4,31 @@
 // (core/main.js) is provider-agnostic. To DISABLE Gemini support, simply remove
 // this file from manifest.json (and its URL from background.js PROVIDER_URLS).
 //
-// Gemini DOM notes (validated live, 2026-06):
-//  - Angular app with SEMANTIC custom elements - far more stable than hashed
-//    CSS classes: one exchange = <div.conversation-container> holding a
-//    <user-query> AND a <model-response>. We treat each of those two elements
-//    as one "turn item" (alternating, in DOM order), which maps 1:1 onto the
-//    core's expectations.
-//  - The reply markdown lives in <message-content>; thinking-model reasoning
-//    lives in <model-thoughts> (absent on non-thinking models).
-//  - The composer is a Quill contenteditable (.ql-editor) guarded by Trusted
-//    Types CSP: innerHTML assignment THROWS. Inject text via select-all +
-//    document.execCommand("insertText") - validated to update Angular state.
-//  - The primary action button (in <input-area-v2>) is identified by its
-//    <mat-icon fonticon>: "arrow_upward" = send (text present), "stop" =
-//    generating (whole stream, start to end - no indicatorless reasoning
-//    phase like DeepSeek), "mic" = idle empty. aria-labels are localized,
-//    fonticon names are NOT - we anchor on fonticon.
+// Gemini DOM notes (validated live, 2026-06; dual-build as of 2026-12):
+//  - LEGACY build (still live for accounts Google hasn't migrated):
+//    Angular app with SEMANTIC custom elements - one exchange =
+//    <div.conversation-container> holding a <user-query> AND a
+//    <model-response>. The reply markdown lives in <message-content>;
+//    thinking-model reasoning lives in <model-thoughts>.
+//  - NEON build (2026 redesign; reported live 2026-11-25 by voyager-crew/
+//    voyager#1113): atomic-CSS markup with stable test hooks - turns are
+//    <section data-test-id="user-query"> / <section data-test-id=
+//    "model-response" data-turn-status>; the composer is a LEXICAL
+//    <div role="textbox" data-test-id="prompt-input" data-lexical-editor=
+//    "true"> inside <form> inside <div data-chat-composer-dock> inside
+//    <div data-chat-container>. Turns/composer are selected via comma-grouped
+//    candidates (both builds at once); the reply body reads
+//    <message-content> | [data-inline-copy-host] | [data-highlight-to-ask-host].
+//  - Injection stays select-all + document.execCommand("insertText") chunked
+//    by line (validated live on Quill; Lexical handles the same beforeinput
+//    path in Chrome). A Trusted-Types CSP guard is moot on Lexical.
+//  - The primary action button (inside the input area) is a mat-icon fonticon
+//    on LEGACY ("arrow_upward" = send, "stop" = generating, "mic" = idle).
+//    aria-labels are localized; fonticon names are NOT. On NEON the button is
+//    test-id/aria-label based - hence the label/data-testid fallbacks and the
+//    one-shot init() probe (diag "gemini.probe") that reports which build is
+//    live, which candidates resolved and whether the composer was found;
+//    <html data-zs-gemini-drift> is stamped when it is not.
 //  - No truncation "Continue" button; no per-turn "stopped" marker we can
 //    rely on → findContinueBtn/turnHalted return null/false.
 // eslint-disable-next-line no-unused-vars
@@ -28,17 +37,90 @@ const ZSProvider = (() => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let diag = () => {}; // injected by core via init()
 
+  // Two builds coexist during Google's staggered rollout:
+  //  LEGACY (pre-2026-08): Angular + <user-query>/<model-response> custom tags,
+  //    Quill .ql-editor, <input-area-v2>, mat-icon fonticons.
+  //  NEON (2026 redesign, "Neon" model menu; confirmed live 2026-11-25, see
+  //    voyager-crew/voyager#1113): atomic-CSS markup with stable test-id hooks:
+  //    turns are <section data-test-id="user-query"> / <section data-test-id=
+  //    "model-response" data-turn-status>, the composer is a Lexical
+  //    <div role="textbox" data-test-id="prompt-input" data-lexical-editor=
+  //    "true"> inside a <form> inside <div data-chat-composer-dock> inside
+  //    <div data-chat-container>.
+  // Turn counting uses comma-grouped selectors so BOTH builds work unchanged.
   const S = {
-    userItem: "user-query",
-    assistantItem: "model-response",
-    anyItem: "user-query, model-response",
+    userItem: 'user-query, section[data-test-id="user-query"]',
+    assistantItem: 'model-response, section[data-test-id="model-response"]',
+    anyItem: 'user-query, model-response, section[data-test-id="user-query"], section[data-test-id="model-response"]',
     reply: "message-content",
+    replyCandidates: [
+      "message-content",
+      "[data-inline-copy-host]",
+      "[data-highlight-to-ask-host]",
+    ],
     thinking: "model-thoughts",
     editor: ".ql-editor[contenteditable='true']",
     inputArea: "input-area-v2",
-    codeWrap: "code-block",
+    codeWrap: "code-block, pre",
     errorSurfaces: 'mat-snack-bar-container,[role="alert"],[class*="error-message"]',
+    // Selector CANDIDATES for the 2026 redesign (chat bar pill + consolidated
+    // "+" menu, announced May/Aug 2026): try the legacy selector first, then
+    // plausible successors and generic fallbacks. First match wins, so behaviour
+    // is identical for users still on the legacy build. UNVERIFIED against the
+    // live new DOM - the init() probe below logs exactly which one resolves.
+    editorCandidates: [
+      '[data-test-id="prompt-input"][role="textbox"]',
+      '[data-lexical-editor="true"][role="textbox"]',
+      ".ql-editor[contenteditable='true']",
+      ".ql-editor[contenteditable]",
+      "rich-textarea .ql-editor",
+      "rich-textarea [contenteditable='true']",
+      "[contenteditable='true'][role='textbox']",
+      ".ql-editor",
+    ],
+    inputAreaCandidates: [
+      "[data-chat-composer-dock]",
+      "[data-chat-container] form",
+      "form:has([data-lexical-editor='true'])",
+      "form:has([contenteditable='true'])",
+      "input-area-v2",
+      "rich-textarea",
+      "input-area-container",
+      "[class*='input-area']",
+      "[class*='composer']",
+    ],
+    sendIconCandidates: ["arrow_upward", "send", "arrow_upward_alt", "arrow_up", "send_arrow"],
+    stopIconCandidates: ["stop", "stop_circle", "square"],
+    sendLabelRe: /send|envoyer|submit/i,
+    stopLabelRe: /stop|arr[êe]ter|interrompre/i,
   };
+  // First element matching any candidate selector, null when none matches.
+  const firstEl = (sels) => {
+    for (const sel of sels) {
+      try {
+        const el = document.querySelector(sel);
+        if (el) return el;
+      } catch {} // :has() unsupported on very old engines - skip, never throw
+    }
+    return null;
+  };
+  // The composer box, resolved through the candidate list (legacy tag names
+  // first, generic containers last). EVERY site-side lookup of the input area
+  // goes through this now - the redesign renamed the tags.
+  const inputAreaEl = () => firstEl(S.inputAreaCandidates);
+  // First match WITHIN a root, or null. Used for reply-body candidates, which
+  // must not match outside the current turn.
+  const firstIn = (root, sels) => {
+    if (!root) return null;
+    for (const sel of sels) {
+      try { const el = root.querySelector(sel); if (el) return el; } catch {}
+    }
+    return null;
+  };
+  // The markdown body of a turn: legacy <message-content>, else the reply's
+  // copy host / highlight host (Neon), else the turn element itself (better a
+  // superset than nothing - text nodes are what the meter/parser consume).
+  const replyEl = (item) => (item ? firstIn(item, S.replyCandidates) || item : null);
 
   const RE = {
     contextLimit: new RegExp(
@@ -96,7 +178,7 @@ const ZSProvider = (() => {
   function itemText(item) {
     if (!item) return "";
     if (isAssistantItem(item)) {
-      const md = item.querySelector(S.reply);
+      const md = replyEl(item);
       return md && !md.closest(S.thinking) ? textWithout(md) : "";
     }
     return textWithout(item);
@@ -104,7 +186,7 @@ const ZSProvider = (() => {
 
   function classifyText(item, excludeSel) {
     if (isAssistantItem(item)) {
-      const md = item.querySelector(S.reply);
+      const md = replyEl(item);
       if (!md || (excludeSel && md.closest(excludeSel))) return "";
       return textWithout(md, excludeSel);
     }
@@ -122,7 +204,7 @@ const ZSProvider = (() => {
   // the send hooks intact (otherwise our own textarea would defeat it and the
   // hooks could swallow the site's login button).
   const getEditor = () => {
-    for (const sel of [S.editor, ".ql-editor"]) {
+    for (const sel of S.editorCandidates) {
       for (const e of document.querySelectorAll(sel)) {
         if (!e.closest("#zs-root")) return e;
       }
@@ -151,7 +233,7 @@ const ZSProvider = (() => {
   const isFreshChat = () => chatIsEmpty() && !!getEditor();
 
   // The composer box the Start gate hides as one unit.
-  const composerFrame = () => document.querySelector(S.inputArea);
+  const composerFrame = () => inputAreaEl();
 
   // Where the core mounts its in-flow status bar. The <input-area-v2> composer
   // sits inside a flex-COLUMN <fieldset.input-area-container>, so inserting the
@@ -160,6 +242,13 @@ const ZSProvider = (() => {
   function barMount() {
     const ia = composerFrame();
     if (!ia) return null;
+    // The in-flow mount is validated for the LEGACY build only (composer inside a
+    // flex-column fieldset). On the 2026 "Neon" rebuild the composer dock's
+    // layout is unknown (and the dock may be position:fixed against the page
+    // bottom); inserting a node into that tree is unvalidated and could blow up
+    // the layout. Returning null makes the core fall back to the floating/
+    // anchored bar, which is built to adapt to exactly this situation.
+    if (!ia.closest || !ia.closest("input-area-v2")) return null;
     const col = ia.parentElement; // fieldset.input-area-container (flex column)
     if (!col) return null;
     return { parent: col, before: ia };
@@ -185,12 +274,26 @@ const ZSProvider = (() => {
     return i ? (i.getAttribute("fonticon") || i.getAttribute("data-mat-icon-name") || (i.textContent || "").trim()) : "";
   };
   function actionButtons() {
-    const box = document.querySelector(S.inputArea);
+    const box = inputAreaEl();
     return box ? [...box.querySelectorAll("button")].filter((b) => b.offsetParent !== null) : [];
   }
-  const findButtonByIcon = (name) => actionButtons().find((b) => iconName(b) === name) || null;
-  const sendButton = () => findButtonByIcon("arrow_upward");
-  const stopButton = () => findButtonByIcon("stop");
+  const findButtonByIcon = (names) => {
+    const list = Array.isArray(names) ? names : [names];
+    return actionButtons().find((b) => list.includes(iconName(b))) || null;
+  };
+  // Label fallback for a genuinely renamed build: match visible composer
+  // buttons by aria-label/title (EN+FR) when no known fonticon shows up. Only
+  // consulted when the fonticon path finds nothing, so it can never shadow a
+  // legacy match.
+  const findButtonByLabel = (re) =>
+    actionButtons().find((b) =>
+      re.test(b.getAttribute("aria-label") || "") ||
+      re.test(b.getAttribute("title") || "") ||
+      re.test(b.getAttribute("data-testid") || "") ||
+      re.test(b.getAttribute("data-test-id") || "")
+    ) || null;
+  const sendButton = () => findButtonByIcon(S.sendIconCandidates) || findButtonByLabel(S.sendLabelRe);
+  const stopButton = () => findButtonByIcon(S.stopIconCandidates) || findButtonByLabel(S.stopLabelRe);
 
   // ── Generation detection ──────────────────────────────────────────────────
   // Length-only twin of textWithout for the HOT sampling path (called on every
@@ -215,7 +318,7 @@ const ZSProvider = (() => {
   function streamTextLength(item) {
     if (!item) return 0;
     const think = item.querySelector(S.thinking);
-    const md = item.querySelector(S.reply);
+    const md = replyEl(item);
     return (think ? (think.textContent || "").length : 0) + 1 + (md ? textLengthWithout(md, ".zs-chip") : 0);
   }
   const streamLen = (item) => streamTextLength(item === undefined ? lastAssistant() : item);
@@ -305,7 +408,7 @@ const ZSProvider = (() => {
       const it = lastAssistant();
       if (!it) return { th: 0, rp: 0 };
       const think = it.querySelector(S.thinking);
-      const md = it.querySelector(S.reply);
+      const md = replyEl(it);
       return {
         th: think ? (think.textContent || "").trim().length : 0,
         rp: md ? (md.textContent || "").length : 0,
@@ -317,7 +420,7 @@ const ZSProvider = (() => {
     const item = lastAssistant();
     if (!item) return { present: false, reply: "", thinking: "", item: null };
     const think = item.querySelector(S.thinking);
-    const md = item.querySelector(S.reply);
+    const md = replyEl(item);
     return {
       present: true,
       reply: md ? textWithout(md, ".zs-chip").trim() : "",
@@ -455,7 +558,7 @@ const ZSProvider = (() => {
       // already there, and only attach if nothing is pending yet.
       if (editorText() !== text) await setEditorText(ed, text);
       const hasPendingAttachment = () => {
-        const box = document.querySelector(S.inputArea);
+        const box = inputAreaEl();
         return !!(box && box.querySelector("[class*='preview'], [class*='thumbnail']"));
       };
       if (images && images.length && !hasPendingAttachment()) {
@@ -547,7 +650,7 @@ const ZSProvider = (() => {
     // live: the message went out text-only and the file sat in the composer,
     // unsent, indefinitely - even though the preview had long since appeared).
     const previewOk = await waitFor(() => {
-      const box = document.querySelector(S.inputArea);
+      const box = inputAreaEl();
       return !!(box && box.querySelector("img, [class*='preview'], [class*='thumbnail']"));
     }, 15000);
     diag("attach.previewOk", { previewOk });
@@ -560,7 +663,7 @@ const ZSProvider = (() => {
     // is present ~2-4s (grows with file size), then removed on completion.
     const spinnerSel = 'mat-spinner, mat-progress-spinner, progress, [role="progressbar"]';
     const hasSpinner = () => {
-      const box = document.querySelector(S.inputArea);
+      const box = inputAreaEl();
       return !!(box && box.querySelector(spinnerSel));
     };
     // The preview wrapper and the spinner mount in the SAME Angular render, so a
@@ -574,7 +677,7 @@ const ZSProvider = (() => {
   }
   function clearAttachments() {
     try {
-      const box = document.querySelector(S.inputArea);
+      const box = inputAreaEl();
       if (!box) return;
       box.querySelectorAll("[aria-label*='upprimer'], [aria-label*='emove'], [class*='delete'], [class*='remove']")
         .forEach((d) => { try { d.click(); } catch {} });
@@ -615,10 +718,13 @@ const ZSProvider = (() => {
       "click",
       (e) => {
         if (!getEditor()) return;
-        const btn = e.target && e.target.closest && e.target.closest(`${S.inputArea} button`);
+        const btn = e.target && e.target.closest && e.target.closest(S.inputAreaCandidates.map((c) => c + " button").join(", "));
         if (!btn) return;
         const ic = iconName(btn);
-        if (ic === "stop") {
+        const stopB = stopButton(), sendB = sendButton();
+        const isStopBtn = (stopB && (btn === stopB || stopB.contains(btn))) || S.stopIconCandidates.includes(ic);
+        const isSendBtn = (sendB && (btn === sendB || sendB.contains(btn))) || S.sendIconCandidates.includes(ic);
+        if (isStopBtn) {
           // Only a REAL user click is a native stop. unwedgeStop() clicks this
           // same button programmatically to reset a frozen stop icon before a
           // send - that synthetic click (isTrusted=false) must NOT be mistaken
@@ -628,7 +734,7 @@ const ZSProvider = (() => {
           handlers.onNativeStop();
           return;
         }
-        if (ic !== "arrow_upward") return;
+        if (!isSendBtn) return;
         if (handlers.isBlocked()) return;
         if (!handlers.isStarted()) {
           if (!chatIsEmpty()) return;
@@ -654,7 +760,8 @@ const ZSProvider = (() => {
   // function's real job is applying the .zs-tool-hide classes correctly.
   const CMD_SHAPE = /"(?:command|tool)"\s*:\s*"|###\s*lua|###mcp_tool###/i;
   function findToolBlockSpot(item /*, chip */) {
-    const replies = [...item.querySelectorAll(S.reply)].filter((m) => !m.closest(S.thinking));
+    const found = item.querySelectorAll(S.replyCandidates.join(","));
+    const replies = (found.length ? [...found] : [item]).filter((m) => !m.closest(S.thinking));
     let hidAny = null;
     for (const mc of replies) {
       // 1. Fenced code blocks carrying a command.
@@ -724,7 +831,40 @@ const ZSProvider = (() => {
     unstableWarning:
       "Gemini tends to stop using the Roblox tools after a while in long sessions (model behavior, not the extension). " +
       "If it starts answering in plain text instead of acting, remind it to use the commands - or start a new session.",
-    init({ diag: d } = {}) { if (d) diag = d; },
+    init({ diag: d } = {}) {
+      if (d) diag = d;
+      // One-shot drift probe (mirror of chatgpt-cm's checkDrift): Gemini's
+      // 2026 redesign renamed the composer chrome. Log exactly which candidate
+      // selectors resolve on THIS page so a report from any user pins the break
+      // in one line; stamp <html data-zs-gemini-drift> when the composer is
+      // unresolvable. Never throws, never repeats, never blocks anything.
+      try {
+        setTimeout(() => {
+          try {
+            const ed = getEditor();
+            const items = allItems().length;
+            const info = {
+              build: (document.querySelector('[data-lexical-editor="true"], section[data-test-id="model-response"]') ? "neon" : "legacy"),
+              editor: !!ed,
+              inputArea: !!inputAreaEl(),
+              sendIcon: (() => { const b = sendButton(); return b ? iconName(b) || "(label)" : null; })(),
+              turnItems: items,
+              // Neon carries data-turn-status on each model-response section -
+              // its values are unknown to us, so log the last few verbatim. If
+              // one of them flips during streaming, that's our stop signal for
+              // the next iteration (today detection stays button-based).
+              turnStatus: [...document.querySelectorAll('section[data-test-id="model-response"]')].slice(-3).map((n) => n.getAttribute("data-turn-status")),
+              url: location.pathname,
+            };
+            diag("gemini.probe", info);
+            if (!ed) {
+              document.documentElement.setAttribute("data-zs-gemini-drift", "composer-not-found");
+              console.warn("[zs] gemini.probe: composer not found - Gemini may have redesigned; selectors need updating (see data-zs-gemini-drift).", info);
+            }
+          } catch (e) { diag("gemini.probe_err", { msg: String(e && e.message || e) }); }
+        }, 3500);
+      } catch {}
+    },
     // turns
     allItems, isUserItem, isAssistantItem, itemText, classifyText,
     assistantCount, userCount, lastAssistant, readAssistant,

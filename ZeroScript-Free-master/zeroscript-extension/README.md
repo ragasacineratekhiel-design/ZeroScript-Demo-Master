@@ -72,7 +72,7 @@ Both print `PASS`/`FAIL` per case and exit non-zero on failure.
 
 ## Diagnostics (for developers)
 
-`npm test` runs eight Node suites with no browser and no build step:
+`npm test` runs nine Node suites with no browser and no build step:
 
 | Suite | What it guards |
 |---|---|
@@ -84,11 +84,19 @@ Both print `PASS`/`FAIL` per case and exit non-zero on failure.
 | `test-cm-drift.js` | chatgpt-cm drift self-diagnostic sets `data-zs-cm-drift` exactly once |
 | `test-main-logic.js` | core/main.js decision core: bareKey/knownTool prefix matching, positional vs provider-keyed turn keys, conversation-scoped halt/execute memories, 12-char prefix guard |
 | `test-docs.js` | Version/doc consistency: bridge BRIDGE_VERSION ↔ manifest ↔ README lead ↔ CHANGELOG; npm test chain matches the suite files on disk; this table and CODE_REVIEW.html naming every suite |
+| `test-redesign.js` | 2026-redesign selector hardening against a stub DOM: Gemini NEON build (section turns, copy-host reply, Lexical composer) AND legacy build (no regression), Arena fallbacks ([role=log] list, .prose-children/deep-text turn enumeration, contenteditable composer, data-role=user classification, conservative zero-turns when nothing resolves) |
 
-Open the bar's DevTools console and watch for a single `[zs] cm-drift` warning:
-it means ChatGPT shipped a new tile build and the tile adapter degraded to
-DOM-only reads. The attribute `document.documentElement.dataset.zsCmDrift` is
-set at the same time.
+Open the bar's DevTools console and watch for these one-shot lines (3.5s after load):
+
+| Line | Meaning |
+|---|---|
+| `[zs-diag] gemini.probe …` | Which Gemini build is live (`legacy`/`neon`), which composer/turn/send candidates resolved |
+| `[zs-diag] arena.probe …` | Which Arena candidates resolved (list role, editor kind, send/stop found) |
+| `[zs] …-drift` warning | The composer was unresolvable — the site was redesigned; `document.documentElement.dataset.zsGeminiDrift` / `dataset.zsArenaDrift` / `dataset.zsCmDrift` is set |
+
+A missing composer on a fresh redesign means selectors need updating — that one
+line is all we need from you. (These probes never fire on a normal page and
+never repeat.)
 
 ## Support
 

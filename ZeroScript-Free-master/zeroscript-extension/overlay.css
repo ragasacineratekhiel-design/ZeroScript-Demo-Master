@@ -511,6 +511,11 @@ div[contenteditable].zs-typing {
    .zs-cmd-mask and this rule keeps every recreated code-block hidden with no
    flash. Inert on DeepSeek (no such elements). */
 message-content.zs-cmd-mask code-block { display: none !important; }
+/* Gemini (2026 "Neon" rebuild): the reply markdown subtree may be recreated on
+   stream settle; the host carries the inline-copy handle. The provider marks THAT
+   host with .zs-cmd-mask, so this re-hides every recreated code block with no
+   flash. Inert elsewhere. */
+[data-inline-copy-host].zs-cmd-mask pre { display: none !important; }
 /* ChatGPT (React): React re-creates the <pre> code blocks inside a reply on
    every token, wiping any per-element .zs-tool-hide class. The .markdown
    container keeps its identity, so the provider marks IT with .zs-cmd-mask and
