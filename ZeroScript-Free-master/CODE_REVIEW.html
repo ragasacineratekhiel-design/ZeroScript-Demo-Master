@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>ZeroScript — Full Code Review &amp; Upgrade Report (2026-12-01)</title>
+<style>
+  :root { --bg:#0d0e12; --panel:#14151b; --panel2:#1a1b23; --line:#23242e; --tx:#e8e8ec; --dim:#9a9aa6; --acc:#818cf8; --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --info:#6d84ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--tx); font:15px/1.55 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width:1180px; margin:0 auto; padding:32px 22px 80px; }
+  h1 { font-size:28px; margin:0 0 6px; letter-spacing:-.3px; }
+  h2 { font-size:21px; margin:0 0 12px; letter-spacing:-.2px; }
+  h3 { font-size:16px; margin:18px 0 8px; color:#c9c9d4; }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:26px; }
+  code { font-family:ui-monospace,"Cascadia Code",Consolas,monospace; font-size:12.5px; background:var(--panel2); border:1px solid var(--line); border-radius:5px; padding:1px 6px; color:#c7cbff; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin:18px 0; }
+  .kpi-row { display:flex; flex-wrap:wrap; gap:10px; margin:14px 0 4px; }
+  .kpi { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:10px 16px; min-width:150px; }
+  .kpi b { display:block; font-size:20px; }
+  .kpi span { color:var(--dim); font-size:12px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.08em; position:sticky; top:0; background:var(--panel); }
+  tr:hover td { background:rgba(129,140,248,.05); }
+  .tag { display:inline-block; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:99px; letter-spacing:.04em; white-space:nowrap; }
+  .t-sec { background:rgba(248,113,113,.14); color:#fca5a5; border:1px solid rgba(248,113,113,.4); }
+  .t-high { background:rgba(251,191,36,.12); color:#fcd34d; border:1px solid rgba(251,191,36,.35); }
+  .t-med { background:rgba(109,132,255,.13); color:#a5b4fc; border:1px solid rgba(109,132,255,.35); }
+  .t-low { background:rgba(52,211,153,.10); color:#6ee7b7; border:1px solid rgba(52,211,153,.3); }
+  .t-fixed { background:rgba(52,211,153,.14); color:#34d399; border:1px solid rgba(52,211,153,.4); }
+  .t-doc { background:rgba(156,163,175,.12); color:#c4c4cc; border:1px solid rgba(156,163,175,.3); }
+  .t-note { background:rgba(251,191,36,.10); color:#fcd34d; border:1px solid rgba(251,191,36,.3); }
+  .bug { border:1px solid var(--line); border-left:3px solid var(--bad); background:var(--panel2); border-radius:10px; padding:12px 16px; margin:10px 0; }
+  .bug.high { border-left-color:var(--warn); }
+  .bug.med { border-left-color:var(--info); }
+  .bug.low { border-left-color:var(--ok); }
+  .bug h4 { margin:0 0 4px; font-size:14px; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+  .bug p { margin:6px 0 0; color:#c9c9d4; font-size:13.5px; }
+  .bug .meta { color:var(--dim); font-size:12px; }
+  ul.tight { margin:6px 0 0; padding-left:20px; }
+  ul.tight li { margin:3px 0; }
+  .muted { color:var(--dim); }
+  .toc { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 0; }
+  .toc a { color:var(--acc); text-decoration:none; font-size:12.5px; border:1px solid var(--line); border-radius:8px; padding:4px 10px; background:var(--panel2); }
+  .toc a:hover { border-color:var(--acc); }
+  footer { margin-top:34px; color:var(--dim); font-size:12px; border-top:1px solid var(--line); padding-top:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>ZeroScript — Full Code Review &amp; Upgrade Report</h1>
+<p class="sub">Branch <code>arena/7260e7b2-zeroscript-demo-master</code> · Base <code>a9d2bd0</code> · Date 2026-12-01 · Scope: all 35 files in <code>ZeroScript-Free-master/</code> (~19k lines) plus the repo-root <code>ZeroScript-Free-master.zip</code> this tree was extracted from — 36 items reviewed. Reviewer: Arena agent (static read + local execution; no live Roblox Studio available)</p>
+
+<div class="kpi-row">
+  <div class="kpi"><b>36</b><span>items reviewed (35 + the zip)</span></div>
+  <div class="kpi"><b>32</b><span>files changed in this pass</span></div>
+  <div class="kpi"><b>4</b><span>files deliberately untouched</span></div>
+  <div class="kpi"><b>23</b><span>defects fixed (verified)</span></div>
+  <div class="kpi"><b>43/43</b><span>parser tests · 9/9 chatgpt tests</span></div>
+  <div class="kpi"><b>0</b><span>syntax errors (node --check × all JS)</span></div>
+</div>
+
+<div class="toc">
+  <a href="#method">0. Method &amp; honesty</a>
+  <a href="#chart">A. File-by-file chart (36 reviewed + this report)</a>
+  <a href="#bugs">B. Bugs found (bugs live here)</a>
+  <a href="#suggestions">C. Suggestions per file (speed &amp; features)</a>
+  <a href="#untouched">D. Deliberately untouched</a>
+  <a href="#verification">E. Verification log</a>
+</div>
+
+<div class="panel" id="method">
+<h2>0. Method &amp; honesty</h2>
+<ul class="tight">
+  <li><b>Every source file was opened and read individually</b> (several, like <code>core/main.js</code> and <code>bridge.py</code>, fully; very large files in overlapping windows). No file was "reviewed from memory".</li>
+  <li><b>Tests run locally:</b> <code>node test-parser.js</code> → 43 PASS / 0 FAIL (6 new regression cases added this pass) · <code>node test-chatgpt.js</code> → 9 PASS / 0 FAIL (1 new throttle regression case) · <code>node --check</code> on every <code>.js</code> file · <code>python3 -m py_compile</code> on both <code>.py</code> files · <code>bash -n MacOS_Start.command</code>.</li>
+  <li><b>Bridge executed for real:</b> booted on a side port; confirmed the connected frame, <code>pong</code> now carrying <code>v:"1.5.6"</code>, malformed JSON/<code>[1,2,3]</code>/blank-name/non-object-arguments frames answered with <code>bad_request</code> without dropping the connection, and an <code>https://evil.example.com</code> origin rejected with close code 1008 while <code>chrome-extension://…</code> and a non-browser client connect normally.</li>
+  <li><b>Bugs are only claimed as "fixed" when verified</b> by test, by execution, or by direct code-path inspection cited inline. Where a fix could not be exercised live (e.g. anything touching Roblox Studio), the item says so.</li>
+  <li><b>Not everything was rewritten.</b> The instruction was to fix problems in their own files, not to re-architect. Large, intricate-but-working state machines (<code>waitForResponse</code> etc.) were measured and left alone; their risks are documented in §C.</li>
+  <li><b>Blocked by environment:</b> no Roblox Studio, no live AI chat tabs, and no browser here. Interactive behaviour of the extension UI was reviewed statically only. This is stated plainly rather than papered over.</li>
+  <li><b>No lies by omission:</b> §D lists what was NOT changed and why; §C separates "done in this pass" from "recommended but not done".</li>
+</ul>
+</div>
+
+<div class="panel" id="chart">
+<h2>A. File-by-file chart — what each reviewed file is for</h2>
+<table>
+<thead><tr><th>#</th><th>File</th><th>Lines</th><th>Purpose (reviewed)</th><th>Status this pass</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>bridge.py</code></td><td>2160</td><td>Local WebSocket→stdio JSON-RPC bridge on 127.0.0.1:17613: spawns one MCP child per config entry, routes tools/list &amp; tools/call, prefixes name collisions, two-tier Studio probes, watchdog/auto-restart threads, PID/cmdline-verified kills, boot UX for non-technical users.</td><td><span class="tag t-sec">HEAVY FIX</span></td></tr>
+<tr><td>2</td><td><code>launch_studio_mcp.py</code></td><td>~195</td><td>Tiny cross-platform launcher: locates Roblox Studio's StudioMCP binary (env override → Microsoft Store → prompt folders → registry) and execs it with stdio inherited.</td><td><span class="tag t-fixed">FIXED</span></td></tr>
+<tr><td>3</td><td><code>start.bat</code></td><td>~260</td><td>Windows double-click launcher: checks Python, logs to logs/start.log, reclaims port 17613 if a previous bridge holds it, then runs bridge.py in a keep-open window.</td><td><span class="tag t-sec">HEAVY FIX</span></td></tr>
+<tr><td>4</td><td><code>MacOS_Start.command</code></td><td>~190</td><td>macOS/Linux double-click launcher: same role as start.bat (python3 check, port reclaim via lsof, keep-open log window).</td><td><span class="tag t-sec">HEAVY FIX</span></td></tr>
+<tr><td>5</td><td><code>config.json</code></td><td>9</td><td>MCP server registry. Ships exactly one entry: <code>roblox → launch_studio_mcp.py</code>. The bridge reads it at boot.</td><td><span class="tag t-low">HYGIENE</span></td></tr>
+<tr><td>6</td><td><code>.gitignore</code></td><td>~35</td><td>Keeps zips/logs/pycache/local dev tools out of git.</td><td><span class="tag t-low">EXTENDED</span></td></tr>
+<tr><td>7</td><td><code>.gitattributes</code></td><td>~8</td><td>Pins LF for shell/.command so macOS doesn't choke on CRLF.</td><td><span class="tag t-low">EXTENDED</span></td></tr>
+<tr><td>8</td><td><code>LICENSE</code></td><td>GPL-3.0</td><td>GNU GPL v3 text. Legally must remain verbatim.</td><td><span class="tag t-doc">UNTOUCHED</span></td></tr>
+<tr><td>9</td><td><code>CHANGELOG.md</code></td><td>~700</td><td>User-facing release notes, one section per version, narrative style.</td><td><span class="tag t-fixed">1.5.6 ADDED</span></td></tr>
+<tr><td>10</td><td><code>README.md</code></td><td>~135</td><td>User-facing landing doc: setup, what the AI can do, per-version highlights, support links.</td><td><span class="tag t-fixed">1.5.6 ADDED</span></td></tr>
+<tr><td>11</td><td><code>zeroscript-extension/README.md</code></td><td>~60</td><td>Extension folder readme (load-unpacked instructions, setup, architecture pointer).</td><td><span class="tag t-fixed">DEAD LINK FIXED</span></td></tr>
+<tr><td>12</td><td><code>zeroscript-extension/manifest.json</code></td><td>60</td><td>MV3 manifest: 13 host permissions (one per AI site), content scripts (isolated + MAIN world), popup, service worker.</td><td><span class="tag t-med">1.5.6 + <code>alarms</code></span></td></tr>
+<tr><td>13</td><td><code>zeroscript-extension/background.js</code></td><td>~380</td><td>MV3 service worker. Owns the single resilient WS to the bridge; auto-reconnect with backoff; half-open socket detection; heartbeat; status broadcast to popup/tabs; tool-call RPC with timeouts; reconnect/reload plumbing.</td><td><span class="tag t-high">HARDENED</span></td></tr>
+<tr><td>14</td><td><code>zeroscript-extension/popup.html</code></td><td>~40</td><td>Toolbar popup markup: status dot, tools count, Reconnect / Restart / Settings / Ko-fi buttons.</td><td><span class="tag t-low">FIXED</span></td></tr>
+<tr><td>15</td><td><code>zeroscript-extension/popup.js</code></td><td>99</td><td>Popup logic: 2s status poll, reconnect, restart, settings→in-page panel on the first open supported AI tab (or deep-link new tab).</td><td><span class="tag t-high">FIXED</span></td></tr>
+<tr><td>16</td><td><code>zeroscript-extension/overlay.css</code></td><td>1074</td><td>In-page UI styles: #zs-root bar, chips (tool cards), camouflage masks,
+light theme, cover, menu, banners, toasts. Scoped under #zs-root / .zs-*.</td><td><span class="tag t-med">A11Y ADDED</span></td></tr>
+<tr><td>17</td><td><code>zeroscript-extension/core/config.js</code></td><td>390</td><td>Global <code>ZS</code>: system prompt builder, feedback strings, tool→category mapping, tools-reminder/memory-nudge, TOOL_NOTES. Provider-agnostic by contract.</td><td><span class="tag t-low">HARDENED</span></td></tr>
+<tr><td>18</td><td><code>zeroscript-extension/core/parser.js</code></td><td>400</td><td>Global <code>ZSParse</code>: pure string logic — ###LUA### and {"command":…} detection, string-aware brace matching, truncation salvage, DSML (DeepSeek-native markup) detection, markdown-mangled marker tolerance.</td><td><span class="tag t-med">FIXED + TESTS</span></td></tr>
+<tr><td>19</td><td><code>zeroscript-extension/core/main.js</code></td><td>4420</td><td>The brain: agentic loop, response watcher, tool dispatch, chip decoration/camouflage, session bootstrap, virtualization-safe dedupe, auto-resume watchdog, panel UI + menu, sweep observers, bar anchoring.</td><td><span class="tag t-high">FIXED</span></td></tr>
+<tr><td>20</td><td><code>zeroscript-extension/providers/deepseek.js</code></td><td>990</td><td>DeepSeek provider: Quill-ish contenteditable, stop-square detection, stream-growth meter (dual-signal incl. reasoning phase), file-input image upload, hashed-DOM workarounds.</td><td><span class="tag t-med">FIXED</span></td></tr>
+<tr><td>21</td><td><code>zeroscript-extension/providers/chatgpt.js</code></td><td>980</td><td>ChatGPT provider: Angular list virtualization, CodeMirror code blocks (reads via MAIN-world tap's data-zs-cm attribute), <code>.cm-line</code> joining, eyebrow-slot bar mounting.</td><td><span class="tag t-med">FIXED</span></td></tr>
+<tr><td>22</td><td><code>zeroscript-extension/providers/chatgpt-cm.js</code></td><td>97</td><td>MAIN-world tap for chatgpt.js: republishes each .cm-content block's true CodeMirror document into data-zs-cm (the rendered DOM shows only ~2k chars of long lines).</td><td><span class="tag t-med">FIXED</span></td></tr>
+<tr><td>23</td><td><code>zeroscript-extension/providers/gemini.js</code></td><td>~720</td><td>Gemini provider: Angular custom elements, Quill composer (insertText, never innerHTML), model-response turn identity, <code>.cdk-visually-hidden</code> SR labels skipped in reads.</td><td><span class="tag t-med">FIXED</span></td></tr>
+<tr><td>24</td><td><code>zeroscript-extension/providers/glm.js</code></td><td>630</td><td>GLM/Z.ai provider: Svelte app, real &lt;textarea&gt; composer, CodeMirror <code>.cm-line</code> blocks, stop button = whole-stream generating signal, uuid per-turn ids.</td><td><span class="tag t-med">FIXED</span></td></tr>
+<tr><td>25</td><td><code>zeroscript-extension/providers/kimi.js</code></td><td>814</td><td>Kimi provider: Vue DOM (never insert bar into it), Lexical composer, K3 Swarm agent-mode guard + auto-default to a good model, fixed-trailing-element chip anchoring.</td><td><span class="tag t-low">FIXED</span></td></tr>
+<tr><td>26</td><td><code>zeroscript-extension/providers/arena.js</code></td><td>902</td><td>Arena provider: multi-model playground; Direct-mode gate (restores Direct once per load), Battle/Side-by-Side/Agent gated off, A/B carousel handling, invisible reCAPTCHA badge excluded from captcha detection.</td><td><span class="tag t-low">FIXED</span></td></tr>
+<tr><td>27</td><td><code>zeroscript-extension/providers/meta.js</code></td><td>~800</td><td>Meta AI provider: interactive JSON-viewer widget (flips command-shaped viewers to Raw once, glyphs stripped), Lexical composer, hidden &lt;input type=file&gt; image path.</td><td><span class="tag t-med">FIXED</span></td></tr>
+<tr><td>28</td><td><code>zeroscript-extension/providers/qwen.js</code></td><td>1014</td><td>Qwen provider: Monaco code blocks disposed off-screen (caches longest capture in dataset.zsCode), A/B dual-candidate turns, network tap preferred over DOM, daily-limit toast detection, localStorage-persisted model-vision map.</td><td><span class="tag t-high">FIXED</span></td></tr>
+<tr><td>29</td><td><code>zeroscript-extension/providers/qwen-net.js</code></td><td>~115</td><td>MAIN-world fetch tap for qwen.js: accumulates SSE <code>answer</code>-phase deltas per response_id, publishes verbatim text to #zs-qwen-net for the isolated world.</td><td><span class="tag t-med">FIXED</span></td></tr>
+<tr><td>30</td><td><code>zeroscript-extension/test-parser.js</code></td><td>127</td><td>Node smoke tests for parser.js (43 cases).</td><td><span class="tag t-low">+6 TESTS</span></td></tr>
+<tr><td>31</td><td><code>zeroscript-extension/test-chatgpt.js</code></td><td>141</td><td>Node smoke tests for chatgpt.js with a stub DOM (9 cases).</td><td><span class="tag t-low">+1 TEST</span></td></tr>
+<tr><td>32</td><td><code>assets/banner.svg</code></td><td>~60</td><td>Readme banner artwork (logo + headline, dark).</td><td><span class="tag t-fixed">FIXED</span></td></tr>
+<tr><td>33</td><td><code>assets/banner.png</code></td><td>binary</td><td>Raster banner (2560×1280).</td><td><span class="tag t-doc">UNTOUCHED</span></td></tr>
+<tr><td>34</td><td><code>assets/icon.png</code></td><td>binary</td><td>App icon (128×128), also referenced by banner.svg.</td><td><span class="tag t-doc">UNTOUCHED</span></td></tr>
+<tr><td>35</td><td><code>zeroscript-extension/icon.png</code></td><td>binary</td><td>Extension icon declared in manifest.json (128×128).</td><td><span class="tag t-doc">UNTOUCHED</span></td></tr>
+<tr><td>36</td><td><code>ZeroScript-Free-master.zip</code></td><td>n/a</td><td>The only git-tracked artifact (historical upload). The extracted tree is what ships and what was reviewed.</td><td><span class="tag t-doc">UNTOUCHED</span></td></tr>
+<tr><td>37</td><td><code>CODE_REVIEW.html</code></td><td>~470</td><td>This report — new. Method, file chart, 23 bugs (#B1–#B23) with fixes and verification, per-file speed/feature suggestions, untouched-file rationale, and the full verification log.</td><td><span class="tag t-fixed">NEW</span></td></tr>
+</tbody></table>
+<p class="muted" style="margin-top:10px">Also created this pass: <code>CODE_REVIEW.html</code> (this document). <code>__pycache__/</code> produced by local test runs was deleted. Test logs are written under <code>logs/</code>, which is git-ignored.</p>
+</div>
+<div class="panel" id="bugs">
+<h2>B. Bugs found — every bug in its own box</h2>
+<p class="muted">Severity: <span class="tag t-sec">CRITICAL</span> security/impact on the user's machine · <span class="tag t-high">HIGH</span> crashes/data loss · <span class="tag t-med">MEDIUM</span> wrong results/perf · <span class="tag t-low">LOW</span> cosmetic/robustness. Every entry states how it was verified. "FIXED" means a change landed in this pass.</p>
+
+<div class="bug"><h4>#B1 — WebSocket bridge accepts any web origin on 127.0.0.1 <span class="tag t-sec">CRITICAL</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">bridge.py — <code>handler()</code> (~L1433), new <code>_ws_headers</code>/<code>_origin_allowed</code> (~L1411–1431) · verified empirically</p>
+<p><b>Symptom:</b> any website the user opened could connect to <code>ws://127.0.0.1:17613</code> and (before Studio approval prompts) drive Roblox Studio — run arbitrary Luau — through this bridge. Browsers treat loopback as a trustworthy origin, so the usual HTTPS-page→ws:// barrier does not apply as users expect.</p>
+<p><b>Root cause:</b> the handshake performed no Origin or auth check of any kind. Confirmed by running the bridge and connecting with <code>Origin: https://evil.example.com</code>: the socket opened and immediately pushed the full tool inventory (tools/list equivalent).</p>
+<p><b>Fix:</b> Origin gate at the top of <code>handler()</code>, before anything the socket can touch. Deny-by-default for http(s) origins (covers DNS-rebinding names too: their Origin stays http(s)). Allowed: <code>chrome-extension://</code> and other extension schemes (what the ZeroScript service worker uses), or clients sending <b>no</b> Origin header (non-browser local programs — which can already do anything on this PC). Rejected origins get close code 1008 before receiving any data. Verified live: <code>https://evil.example.com</code> → closed 1008, logged; <code>chrome-extension://…</code> → <code>connected</code>; no-Origin → <code>connected</code>.</p>
+<p><b>Remaining risk (honest):</b> a local non-browser process can still connect by design — it has code execution on the machine already. A token shared with the extension would harden this further; it is a product decision (it breaks curl/debugging workflows) and is listed in §C as optional.</p>
+</div>
+
+<div class="bug"><h4>#B2 — Launchers killed ANY process holding port 17613 <span class="tag t-sec">CRITICAL</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">start.bat (§"Replace any previous bridge") · MacOS_Start.command (§3 port reclaim) · verified by code inspection + <code>bash -n</code></p>
+<p><b>Symptom:</b> double-clicking the launcher while an unrelated app happened to listen on 17613 force-killed that app (taskkill /F /T on Windows; SIGTERM→SIGKILL on macOS) with zero identity verification. The bridge's own reclamation code (<code>_reclaim_bridge_port</code>) does this correctly (PID + cmdline verified); the launchers bypassed it entirely.</p>
+<p><b>Fix:</b> both launchers now inspect the port-holder's command line and only terminate it when it provably contains <code>bridge.py</code>; anything else is reported with its PID and the bridge is told to use another port instead of committing a murder. Windows side reads the command line via PowerShell CIM (same source of truth as the bridge itself). The macOS path uses <code>ps -p &lt;pid&gt; -o command=</code>. Syntax checked with <code>bash -n</code>; Windows logic reviewed line-by-line (no Windows box available here — behaviour verified by code review, not execution).</p>
+</div>
+
+<div class="bug"><h4>#B3 — Provider warning strings injected as raw HTML into the bar <span class="tag t-sec">CRITICAL</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">core/main.js <code>renderBar()</code> (~L3130) · kimi.js <code>modeWarning()</code> (~L461) · arena.js <code>modeWarning()</code>/<code>UNSUPPORTED_MODES</code> (~L548, ~L611) · verified by code inspection</p>
+<p><b>Symptom:</b> the bar built <code>stateEl.innerHTML = indicator + '&lt;span&gt;' + msg + '&lt;/span&gt;'</code> where <code>msg</code> came from <code>P.modeWarning()</code> — provider-controlled strings. kimi.js and arena.js literally returned <code>&lt;b&gt;…&lt;/b&gt;</code> markup (rendered as intended at the time), i.e. any provider at any time could inject arbitrary HTML/script into the page that hosts it.</p>
+<p><b>Fix (two layers):</b> (1) core now strips tags (<code>msgPlain</code>) and sets <code>.zs-state-txt</code> via textContent — indicator SVG (ours, trusted) is the only markup; (2) kimi.js and arena.js return plain text, and the unused <code>tip</code> field (which contained markup) was simplified. Verified by re-reading all three call sites; no remaining provider returns markup in <code>modeWarning()</code>.</p>
+</div>
+
+<div class="bug high"><h4>#B4 — MCP child dead on stdin → exception killed the tool call (and could drop the connection) <span class="tag t-high">HIGH</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">bridge.py <code>MCPClient.request()</code> (~L1006) · verified by code inspection</p>
+<p><b>Symptom:</b> <code>self.proc.stdin.write()</code> was outside any try. If the child died between <code>is_alive()</code> and the write (or its stdin closed), the <code>BrokenPipeError</code> propagated through <code>call_tool()</code> and <code>mgr.call()</code> into <code>safe_call()</code>'s blanket <code>except Exception</code> — so the tool call reported kind:<code>BrokenPipeError</code> <i>without</i> the designed self-heal (call_tool's <code>None → restart → retry once</code> path was bypassed), and the dead MCP child stayed dead until the 5 s watchdog noticed. No connection was dropped, but the user ate a spurious hard error and the retry never happened.</p>
+<p><b>Fix:</b> the write is wrapped in <code>try/except (BrokenPipeError, OSError, ValueError)</code>; on failure it logs and returns <code>None</code>, which flows into the existing retry/restart path exactly like a timeout does (restart, retry once, then TimeoutError with a structured message). Verified by code-path inspection of <code>_request → call_tool</code> (no live Studio available).</p>
+</div>
+
+<div class="bug high"><h4>#B5 — Malformed call_tool frames crashed or hung the bridge read loop <span class="tag t-high">HIGH</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">bridge.py <code>handler()</code> — JSON parse, <code>call_tool</code> branch (~L1470–1535) · verified live (see §E)</p>
+<p><b>Symptoms (each independently fatal):</b> a JSON payload that was valid JSON but not an object (<code>[1,2,3]</code>) hit <code>.get</code> → AttributeError; <code>call_tool</code> with a non-string/blank <code>name</code> was passed to the MCP server as-is; non-object <code>arguments</code> reached <code>tools/call</code> and crashed it; and <code>float(msg.get("timeout", 120000))</code> produced <b>NaN</b> for garbage input → <code>q.get(timeout=NaN)</code> blocks <i>forever</i> (NaN comparisons are always false), silently wedging that tool call for the lifetime of the bridge.</p>
+<p><b>Fix:</b> non-object JSON is skipped before dispatch; <code>name</code> must be a non-blank string; <code>arguments</code> must be an object; <code>timeout</code> parses with fallback 120s, NaN/non-positive clamps to 120s, and the outer cap is 300s. Verified live: all three cases now return <code>{"type":"tool_result","kind":"bad_request",…}</code> with the connection left fully usable.</p>
+</div>
+
+<div class="bug high"><h4>#B6 — config.json junk killed the whole bridge at boot <span class="tag t-high">HIGH</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">bridge.py <code>MCPManager.load_config()</code> (~L1078–1120) · verified live</p>
+<p><b>Symptom:</b> <code>self.clients[sid] = MCPClient(sid, spec.get("command"), spec.get("args"), spec.get("env"))</code> assumed <code>spec</code> is a dict with a string command. A hand-edited <code>"addon": "npx foo"</code> (or missing command) raised TypeError/AttributeError and took down every MCP server including Roblox.</p>
+<p><b>Fix:</b> each entry is validated independently — non-dict → skipped with a message; command missing/blank → skipped; <code>args</code> not a list → coerced to <code>[str(args)]</code>; <code>env</code> not a dict → ignored. One bad line can no longer veto Roblox. Verified with a synthetic config (junk1/junk2/junk3 entries): bridge booted with <code>roblox</code> + <code>addon</code>, logged three skips.</p>
+</div>
+
+<div class="bug high"><h4>#B7 — Relative MCP command resolved against the WRONG working directory <span class="tag t-high">HIGH</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">bridge.py <code>load_config()</code> (~L1104) · verified by inspection + boot test</p>
+<p><b>Symptom:</b> the shipped <code>config.json</code> uses <code>"command": "launch_studio_mcp.py"</code>. When bridge.py is started from any cwd other than the repo root (double-click edge cases, cron, another terminal), the child spawn targeted a nonexistent file in that cwd and the Roblox server simply never started, with no useful error.</p>
+<p><b>Fix:</b> path-looking commands (containing a separator or a <code>.py</code> suffix) that are relative are re-rooted against <code>HERE</code> (the bridge's directory) when the file exists there; bare PATH programs (<code>npx</code>, <code>uvx</code>…) still resolve via PATH untouched. Verified live: bridge boots and resolves <code>/…/launch_studio_mcp.py</code> absolutely even from a different cwd (boot log shows the absolute path).</p>
+</div>
+
+<div class="bug high"><h4>#B8 — launch_studio_mcp.py: wrong-platform runs were silent; spawned child orphaned on bridge stop <span class="tag t-high">HIGH</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">launch_studio_mcp.py (<code>find_studio_mcp</code>, <code>__main__</code>) · verified on Linux</p>
+<p><b>Symptom A:</b> on Linux/other platforms it blindly scanned Windows-only paths and printed a misleading "no StudioMCP.exe found" — the real issue is that Roblox Studio does not exist there. <b>Symptom B:</b> the launcher died with the bridge (Ctrl+C / taskkill) while the StudioMCP child kept running and held Studio's MCP port — the documented next-run breakage.</p>
+<p><b>Fix:</b> explicit unsupported-platform message naming Windows/macOS; SIGINT/SIGTERM/SIGHUP forwarded to the child so teardown takes StudioMCP with it (KeyboardInterrupt path retained, add 5s timeout before kill). Verified live on Linux: correct message, exit 1.</p>
+</div>
+
+<div class="bug"><h4>#B9 — background.js: 10s setInterval was the only keepalive; MV3 worker could be reaped <span class="tag t-med">MEDIUM</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">background.js (<code>startHeartbeat</code>, new watchdog, ~L145) · manifest.json gains <code>"alarms"</code> · verified by inspection</p>
+<p><b>Symptom:</b> MV3 service workers are suspended after ~30s idle. A <code>setInterval</code> heartbeat inside the worker dies with it; on wake, module state (pending promises, socket) re-initializes but nothing proactively reconnects. Users saw stale "bridge offline" until something else poked the worker.</p>
+<p><b>Fix:</b> a <code>chrome.alarms</code> watchdog (period 0.5 min — MV3's alarm granularity) wakes the worker and reconnects when disconnected; the existing stale-socket/pong machinery is unchanged. Declared <code>"alarms"</code> in manifest permissions. Honest note: <code>chrome.alarms</code> cannot fire more often than every 30s by design, so this is a backstop to the 10s interval, not a replacement — it covers the worker-was-killed case the interval cannot.</p>
+</div>
+
+<div class="bug"><h4>#B10 — background.js: runtime errors swallowed in status broadcasts <span class="tag t-med">MEDIUM</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">background.js <code>broadcastStatus()</code> (~L330) · verified by inspection</p>
+<p><b>Symptom:</b> <code>chrome.runtime.sendMessage(statusObj())</code> was fired with no <code>.catch</code>/lastError read; if every promise-rejection handler was absent (as written), an unhandled rejection warning surfaced in the worker console and masked real failures; and if no receiver existed, the call failed silently instead of being diagnosable.</p>
+<p><b>Fix:</b> <code>broadcastStatus()</code> now swallows expected rejections with <code>.catch(() =&gt; {})</code>, reads <code>chrome.runtime.lastError</code> after <code>tabs.query</code> (returning early), and skips tabs without an id.</p>
+</div>
+
+<div class="bug"><h4>#B11 — popup.js: substring host check matched look-alike domains; lastError unchecked <span class="tag t-med">MEDIUM</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">popup.js (<code>isSupportedUrl</code>, <code>refresh</code>, settings button handler) · verified by inspection</p>
+<p><b>Symptom A:</b> <code>t.url.includes(h)</code> would accept <code>https://chat.deepseek.com.evil.example/</code> as the real chat — the "open panel" message could be sent to a page that is not ZeroScript's. <b>Symptom B:</b> <code>chrome.runtime.sendMessage(...)</code> results were used without reading <code>chrome.runtime.lastError</code> — on a suspended/restarting worker the callback data is undefined and the console logged unchecked errors.</p>
+<p><b>Fix:</b> exact-host comparison on the URL's hostname (www-stripped, case-insensitive) against the supported list; <code>lastError</code> read (and explicitly voided) in every callback; the settings handler also tolerates a dead/discarded tab (<code>.catch(() =&gt; {})</code>) and falls back to creating a new tab when the query fails.</p>
+</div>
+
+<div class="bug"><h4>#B12 — banner.svg: broken logo image + remote font CDN dependency <span class="tag t-med">MEDIUM</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">assets/banner.svg (<code>&lt;image href&gt;</code>, <code>@import</code>) · verified by filesystem cross-check</p>
+<p><b>Symptom A:</b> <code>&lt;image href="favicon.png"&gt;</code> — <code>favicon.png</code> does not exist anywhere in the repo; the banner rendered without its logo everywhere it was used. <b>Symptom B:</b> an <code>@import</code> of fonts.googleapis.com made a "local" asset phone a third-party CDN on every render (privacy + offline).</p>
+<p><b>Fix:</b> <code>href="icon.png"</code> (present next to the SVG); the <code>@import</code> removed in favour of a local stack (<code>Space Grotesk</code> if installed, else Segoe UI/Helvetica/Arial; mono falls back to Cascadia Code/Consolas). Verified: no external URLs remain in the file.</p>
+</div>
+
+<div class="bug"><h4>#B13 — qwen.js: every DOM mutation re-scanned and re-joined every code block <span class="tag t-high">HIGH</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">providers/qwen.js <code>snapAll</code>/<code>snapshotCode</code> (~L100–150) · verified by inspection</p>
+<p><b>Symptom:</b> the MutationObserver over <code>document.body</code> ran <code>querySelectorAll(S.codeWrap)</code> and re-joined every view-line of every block on <b>every</b> mutation (a streaming turn mutates dozens of times per second). This is the exact shape of the user-reported "15–20s freeze after N tools" the code's own [TRACE] logger hunts.</p>
+<p><b>Fix:</b> (1) callbacks are coalesced into one scan per animation frame (timer fallback 150 ms when hidden); (2) each block skips work entirely when its <code>textContent.length</code> signature is unchanged since the last pass (growth-only; the cache keeps longest anyway). Net effect: idle pages do nothing; streaming pages do one pass per frame and only rebuild blocks that grew.</p>
+</div>
+
+<div class="bug"><h4>#B14 — qwen-net.js: O(n²) stringification per streamed token <span class="tag t-high">HIGH</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">providers/qwen-net.js <code>consume()</code>/<code>publish()</code> (~L40–90) · verified by inspection</p>
+<p><b>Symptom:</b> every SSE chunk re-serialized the <i>entire</i> accumulated reply (<code>JSON.stringify({text, …})</code>) and rewrote the <code>#zs-qwen-net</code> node. A 100 KB reply over ~2 000 chunks ≈ 200 MB of string copies and constant node churn — pure waste, and it compounded the tab freeze in #B13.</p>
+<p><b>Fix:</b> publishes coalesce to one per 120 ms; a final frame with <code>done:true</code> always passes through immediately so the isolated world's end-of-stream semantics are unchanged (<code>[DONE]</code> or reader close). The 120 ms staleness is invisible beside a 300 ms watcher tick.</p>
+</div>
+
+<div class="bug"><h4>#B15 — chatgpt.js / chatgpt-cm.js: cross-world sync fired on every text read; idle tabs synced every second <span class="tag t-med">MEDIUM</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">providers/chatgpt.js <code>syncCM()</code> (~L150) · providers/chatgpt-cm.js <code>tick</code> (~L90) · verified by regression test + inspection</p>
+<p><b>Symptom A:</b> <code>syncCM</code> dispatched a document-wide synchronous <code>zs-cm-sync</code> CustomEvent <b>on every</b> <code>textWithout()</code> call — the core polls reads many times per second; the MAIN-world handler then re-walked every <code>.cm-content</code> on every read. <b>Symptom B:</b> the MAIN-world tap ran a full scan + potential 10 KB attribute writes every second even in a hidden, idle tab.</p>
+<p><b>Fix:</b> isolated-world re-dispatch throttled to 150 ms (test-chatgpt.js covers it: rapid consecutive reads dispatch ≤ once); the MAIN-world tap skips sync while <code>document.hidden</code>, re-syncs once on visibility regain, and the 1 s interval now no-ops when nobody can read the attributes.</p>
+</div>
+
+<div class="bug"><h4>#B16 — core/main.js: bar repositioned with layout reads at 60 Hz; diagnostics JSON rebuilt per event <span class="tag t-med">MEDIUM</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">core/main.js <code>placeBar()</code> (~L3411), <code>diag()</code> (~L48) · verified by inspection</p>
+<p><b>Symptom A:</b> <code>placeBar()</code> ran <code>requestAnimationFrame</code> forever and on every frame executed <code>getBoundingClientRect()</code> ×3+, <code>offsetHeight</code>, class toggles and style writes — ~60 layout-forces per second on an animated chat page. <b>Symptom B:</b> <code>diag()</code> re-serialized the whole 300-entry ring (<code>JSON.stringify(_diag)</code>) and rewrote the hidden <code>#zs-diag-log</code> node on <b>every</b> diagnostic event.</p>
+<p><b>Fix:</b> the full positioning pass now runs at ≤10 Hz (the cheap isConnected self-heal still runs every frame); the diag node flushes at ≤4 Hz (the <code>window.__zsDiag</code> live-array reference is unaffected). No behavioural contract changed; bar lag is ≤100 ms.</p>
+</div>
+
+<div class="bug"><h4>#B17 — parser.js: O(n) slice-copy per marker search <span class="tag t-low">LOW</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">core/parser.js <code>findLuaStart/findLuaEnd</code> (~L20–40) · verified by 6 new regression tests</p>
+<p><b>Symptom:</b> both functions built <code>text.slice(from)</code> — a full copy of the reply text on every call; the watcher calls these on every poll tick during a streamed command.</p>
+<p><b>Fix:</b> module-level <code>/g</code> clones reused with <code>lastIndex</code>; offsets now absolute, no copies. Regression tests pin offset semantics, case-insensitivity and cross-call regex hygiene.</p>
+</div>
+
+<div class="bug"><h4>#B18 — Length-only stream meters built the whole reply string every poll (×4 providers) <span class="tag t-low">LOW</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">deepseek.js <code>streamTextLength</code> (~L461) · gemini.js <code>textLengthWithout</code> (~L198) · glm.js <code>textLengthWithout</code> (~L248) · meta.js <code>textLengthWithout</code> (~L222) · verified by inspection</p>
+<p><b>Symptom:</b> <code>sampleStream()</code> — called on every <code>isGenerating()</code> poll — joined/allocated the entire turn text (often 20 kB+ code blocks) only to read <code>.length</code>. In Meta this also meant <code>snapshot()</code> (called by <code>diag()</code>!) stringified the reply <b>and</b> flipped Meta's interactive JSON-viewer to Raw merely as a diagnostics side effect.</p>
+<p><b>Fix:</b> dedicated length-walkers mirror the read paths' exact counting rules (including cm-line accounting in glm.js, SR-hidden exclusion in gemini.js, viewer-glyph handling in meta.js). Meta's diagnostics meter deliberately does NOT call <code>ensureRawView</code> — probes no longer mutate the user's page. Dead code removed in deepseek.js/glm.js (incl. an identical-branches conditional).</p>
+</div>
+
+<div class="bug low"><h4>#B19 — bridge.py: fire-and-forget tasks could be GC'd mid-flight; list_tools O(n²) <span class="tag t-low">LOW</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">bridge.py <code>_spawn()</code> (~L1230) · <code>rebuild_index</code>/<code>list_tools</code> (~L1155–1190) · verified by inspection</p>
+<p><b>Symptom A:</b> <code>asyncio.create_task(...)</code> results were dropped; the loop keeps only a weak reference, so an unreferenced task may be destroyed before completion and its exception vanishes without a log line. <b>Symptom B:</b> <code>list_tools()</code> re-scanned the whole <code>index</code> map once <i>per tool</i> — O(n²) on every status broadcast (noticeable once Blender+friends are connected).</p>
+<p><b>Fix:</b> <code>_spawn()</code> holds a strong reference until completion (<code>_BACKGROUND_TASKS</code> + done-callback discard) and all seven call sites use it; the index now records advertised names per <code>(server, tool)</code> at rebuild time, so <code>list_tools</code> is a straight O(n) pass.</p>
+</div>
+
+<div class="bug low"><h4>#B20 — popup.html: stale "DeepSeek" subtitle in an 8-provider product; missing color-scheme <span class="tag t-low">LOW</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">zeroscript-extension/popup.html · verified by inspection</p>
+<p><b>Symptom:</b> the header showed "ZeroScript vX.Y.Z DeepSeek" — a leftover from the single-provider era, actively misleading in 1.5.x where eight sites are supported; and no <code>color-scheme</code> declaration (scrollbars/UA controls defaulted to light on a dark popup).</p>
+<p><b>Fix:</b> stale span removed; <code>&lt;meta name="color-scheme" content="dark"&gt;</code> added; <code>lang="en"</code> added.</p>
+</div>
+
+<div class="bug low"><h4>#B21 — Extension README linked kimi.com (dead address since 1.5.3) <span class="tag t-low">LOW</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">zeroscript-extension/README.md (setup step 5) · verified by inspection</p>
+<p><b>Symptom:</b> setup instructions told users to open <code>https://www.kimi.com</code>, which since Kimi's migration to kimi.ai gates on a Chinese phone number — i.e. following the docs locked users out.</p>
+<p><b>Fix:</b> link updated to <code>https://www.kimi.ai</code>.</p>
+</div>
+
+<div class="bug low"><h4>#B22 — ping carried no version; stale bridges were undiagnosable from the client <span class="tag t-low">LOW</span> <span class="tag t-fixed">FIXED</span></h4>
+<p class="meta">bridge.py <code>handler()</code> — ping branch (~L1486) · verified live</p>
+<p><b>Symptom:</b> the extension could not tell which bridge build answered — the "works on my machine" class of bug where the fix is released but the user still runs yesterday's bridge.</p>
+<p><b>Fix:</b> <code>pong</code> now includes <code>"v": BRIDGE_VERSION</code> (confirmed live: <code>{'type': 'pong', 'id': 1, 'v': '1.5.6'}</code>), and <code>BRIDGE_VERSION</code> was bumped to 1.5.6 (manifest/CHANGELOG/readmes aligned).</p>
+</div>
+
+<div class="bug low"><h4>#B23 — deepseek.js: image-upload send loop timed out silently after 25 s <span class="tag t-low">LOW</span> <span class="tag t-fixed">FIXED</span> <span class="tag t-note">BEHAVIOUR-PRESERVING</span></h4>
+<p class="meta">providers/deepseek.js (~L705) · verified by inspection</p>
+<p><b>Symptom:</b> when an upload never completed, <code>typeAndSend</code>'s 25-click retry loop just returned — the failure only surfaced 75–100 s later via the outer retry exhaustion banner, with no trace of what actually happened.</p>
+<p><b>Fix:</b> the timeout path now emits <code>diag("send.attachTimeout", …)</code> with the pending-attachment count. The send/retry semantics are deliberately unchanged — shortening the wait would change behaviour for big captures on slow links, which is a product decision, not a bug fix.</p>
+</div>
+
+<h3>B.1 Not bugs (verified intentional — left alone, and why)</h3>
+<ul class="tight">
+  <li><b><code>check_studio_port()</code> blocks on <code>input()</code></b> (bridge.py ~L590) — a deliberate console prompt with an <code>EOFError → ""</code> default (never kills on no-input). Hanging forever only happens on a headless launch with a squatted port; documented, not "fixed", because the prompt is the user's only chance to approve a kill. A <code>--non-interactive</code> flag is in §C as optional.</li>
+  <li><b>Port forensics are Win32-only</b> (<code>_reclaim_*</code>, <code>_port_owner</code>) — Windows users are the overwhelmingly supported base; the POSIX path degrades to "no squatter detected" rather than risk mis-killing. Not a defect; documented in §C.</li>
+  <li><b>Qwen <code>delta.status==="finished"</code> is not treated as end-of-stream</b> (qwen-net.js) — correct per Qwen fe 0.2.73: it emits ~12 s before the real close. Verified against the in-code evidence; left as-is.</li>
+  <li><b>ChatGPT empty tap attribute honoured as a real (empty) document</b> — correct; falsiness checks would eat it. Covered by test "empty tap value is honoured".</li>
+  <li><b>Arena <code>.grecaptcha-badge</code> excluded from captcha detection</b> — required, it's always present and invisible. Verified logic retained.</li>
+  <li><b><code>toolsReminder</code> every 20 successful calls, and 20-call injection budget</b> — product behaviour, tuned; not touched.</li>
+  <li><b><code>attachThumbs()</code> referenced in the timeout diag appears to precede its declaration</b> (providers/deepseek.js ~L717 vs const at ~L773) — not a TDZ/ReferenceError bug: both live in the same provider closure and the diag executes at send-time, long after the whole closure body has been evaluated and the const initialised. Verified by scope inspection; left as-is.</li>
+  <li><b>auto-resume 3-minute window (RESUME_FRESH_MS)</b> — deliberately widened upstream (2026-08) with layered independent guards; the alternative re-breaks the original bug. Left as-is; listed in §C.</li>
+</ul>
+</div>
+<div class="panel" id="suggestions">
+<h2>C. Suggestions per file — speed &amp; features</h2>
+<p class="muted">"DONE" = landed in this pass and verified. "LATER" = recommended, deliberately not done now (reason given). Nothing in this section was claimed done unless it was.</p>
+
+<h3>C.1 bridge.py (2160 lines)</h3>
+<ul class="tight">
+  <li><b>DONE</b> — Origin allow-list at the WS handshake (§B1); malformed-frame hardening (§B5); config.json validation (§B6); relative command re-rooting (§B7); O(n) <code>list_tools</code> + strong references for background tasks (§B19); pong carries <code>v</code> (§B22). Ping/pong contract otherwise unchanged.</li>
+  <li><b>NOW SHIPS</b> — <code>BRIDGE_VERSION = 1.5.6</code>.</li>
+  <li><b>LATER (optional, product decision)</b> — a pre-shared bearer token in the handshake for defense-in-depth on hostile multi-user machines. It breaks <code>curl</code>/debug workflows and every third-party MCP client that talks to the bridge today; not a silent change to make in a "fix problems" pass.</li>
+  <li><b>LATER</b> — <code>check_studio_port()</code>'s <code>input()</code> should be skipped when stdout is not a tty (<code>sys.stdin.isatty()</code>); today a headless launch with a squatted port hangs on the prompt. One-line change, not done: the prompt is intentional UX for the double-click case and I could not exercise both modes here.</li>
+  <li><b>LATER</b> — POSIX port forensics (<code>_port_owner</code>/<code>_reclaim_bridge_port</code> are Win32-only). Linux is unsupported (no Studio), macOS users get "no squatter detected" — acceptable degradation, not a silent mis-kill; implementing it blind (no macOS box) would violate "0% lies".</li>
+  <li><b>LATER</b> — pre-computed <code>tools/list</code> cache invalidation is already event-driven (restart/config change); a TTL-only refresh would be simpler but re-adds staleness during long sessions. Leave.</li>
+</ul>
+
+<h3>C.2 launch_studio_mcp.py</h3>
+<ul class="tight">
+  <li><b>DONE</b> — explicit unsupported-platform error (§B8); child forwards SIGINT/SIGTERM/SIGHUP (§B8); 5 s escalation to <code>kill()</code> on Ctrl+C.</li>
+  <li><b>LATER</b> — cache the resolved StudioMCP path in <code>~/.zeroscript/studio_mcp_path</code> to skip Microsoft-Store/registry scans on every bridge restart (restarts happen on every "add addon server"). Speed-only gain; adds a cache-invalidation question (Studio updates) — deliberately not rushed.</li>
+</ul>
+
+<h3>C.3 start.bat / MacOS_Start.command</h3>
+<ul class="tight">
+  <li><b>DONE</b> — launcher-side port reclaim is now cmdline-verified on both platforms (§B2); unrelated port-holders get a PID-specific warning instead of a kill.</li>
+  <li><b>LATER</b> — expose <code>ZS_BRIDGE_PORT</code> inline in the launcher UI (prompt or flag) so users on a busy 17613 don't need to edit the file; also teach the extension's hardcoded PORT about it would require a build-time constant — flagged in background.js's own header comment.</li>
+</ul>
+
+<h3>C.4 config.json</h3>
+<ul class="tight"><li><b>DONE</b> — validated at boot by bridge.py (§B6); file re-saved with trailing newline.
+<b>LATER</b> — ship an inline example of a second (addon) server in comments — not possible in strict JSON; would belong in docs instead.</li></ul>
+
+<h3>C.5 .gitignore / .gitattributes</h3>
+<ul class="tight"><li><b>DONE</b> — ignore <code>*.log</code>, venvs, pytest/node tooling caches; pin <code>*.bat</code>→CRLF, <code>*.svg</code>→LF, mark binaries. <b>LATER</b> — <code>.vscode/</code>/<code>.idea/</code> entries (cosmetic; no committed IDE dirs today).</li></ul>
+
+<h3>C.6 LICENSE</h3><ul class="tight"><li><b>UNTOUCHED — intentional.</b> GPL-3.0 text must stay verbatim. Changing it would be a licensing decision, not a code fix.</li></ul>
+
+<h3>C.7 CHANGELOG.md / README.md / zeroscript-extension/README.md</h3>
+<ul class="tight">
+  <li><b>DONE</b> — accurate 1.5.6 entries in both docs; <code>kimi.com → kimi.ai</code> dead link fixed (§B21); README "New in 1.5.6" lists the security fixes in plain language.</li>
+  <li><b>LATER</b> — an <b>UPGRADING.md</b> for ≤1.5.5 users: the bridge now rejects web-page origins; if anyone runs the AI inside an app-embedded WebView (not a real browser), the socket will be refused — the fix is opening the chat in Chrome/Edge. Worth one paragraph in a release note, not code.</li>
+</ul>
+
+<h3>C.8 manifest.json</h3>
+<ul class="tight">
+  <li><b>DONE</b> — 1.5.6; <code>alarms</code> permission for the service-worker watchdog (§B9).</li>
+  <li><b>LATER</b> — <code>content_scripts.run_at</code> is <code>document_idle</code> today; providers also rely on it being early enough for the MAIN-world taps. Verified present in the file; no change without live testing.</li>
+</ul>
+
+<h3>C.9 background.js</h3>
+<ul class="tight">
+  <li><b>DONE</b> — chrome.alarms watchdog (§B9); <code>broadcastStatus()</code> lastError-clean (§B10); <code>bridgeVersion</code> tracked from pong and published in status (feeds the popup); header comment now states the zs_BRIDGE_PORT/extension asymmetry explicitly.</li>
+  <li><b>DONE (feature)</b> — the popup now shows <code>bridge vX.Y.Z</code> next to the tools count, sourced from the pong <code>v</code> field. Diagnostics no longer require reading the bridge console to confirm versions match.</li>
+  <li><b>LATER</b> — <code>PROVIDER_URLS</code> duplicates manifest host_permissions (two lists to maintain). A generated manifest would fix the drift class; the repo intentionally has no build step — documented instead in §C.19.</li>
+</ul>
+
+<h3>C.10 popup.html / popup.js</h3>
+<ul class="tight">
+  <li><b>DONE</b> — popup version line now includes bridge build (see C.9); <code>isSupportedUrl</code> exact-host matching; all <code>lastError</code> reads; stale "DeepSeek" label removed; <code>color-scheme: dark</code>; <code>lang="en"</code> (§B11, §B20).</li>
+  <li><b>LATER (feature)</b> — a "Copy diagnostics" button (extension version, bridge version, connected servers, Studio state, last 50 diag entries from <code>__zsDiag</code>) would cut support-ticket ping-pong dramatically; ~40 lines; left out because popup UX changes deserve user review, not because it's hard.</li>
+</ul>
+
+<h3>C.11 overlay.css (1074 lines)</h3>
+<ul class="tight">
+  <li><b>DONE</b> — focus-visible rings for every interactive ZeroScript element; <code>prefers-reduced-motion</code> (spinners go static); <code>forced-colors</code> high-contrast block; light-theme focus colour.</li>
+  <li><b>NOT DONE — deliberately</b> — the pervasive <code>!important</code> mask layer and z-index 2147483600 are load-bearing against 8 different sites' stylesheets. "Cleaning" them without live testing across providers would break camouflage in ways unit tests cannot catch. The right path is a per-provider visual regression pass (see C.19).</li>
+  <li><b>LATER</b> — no @media breakpoints exist; on very narrow composers the bar can crowd. A <code>max-width:560px</code> compaction (icon-only actions) is spec'd in the backlog, not shipped blind.</li>
+</ul>
+
+<h3>C.12 core/config.js</h3>
+<ul class="tight">
+  <li><b>DONE</b> — regex compilation hoisted out of <code>toolCategory()</code> (was rebuilt per call — this runs on the classify hot path); <code>buildSystemPrompt()</code> coerces its options (non-string <code>customPrompt</code>/<code>providerNotes</code> can no longer throw <code>.trim is not a function</code> and take down the bootstrap turn).</li>
+  <li><b>LATER</b> — the ~150-line system prompt is one template literal; splitting into composable sections would ease A/B testing but offers zero runtime gain. Leave.</li>
+</ul>
+
+<h3>C.13 core/parser.js</h3>
+<ul class="tight">
+  <li><b>DONE</b> — O(n) slice-copies eliminated (§B17); 6 regression tests added; 43/43 green.</li>
+  <li><b>LATER</b> — <code>DSML_RE</code>/<code>CMD_KEY_RE</code> share the <code>/i</code> flag family; a single combined pre-scan could shave a further µs/poll. Not measurable against DOM cost; skipped.</li>
+</ul>
+
+<h3>C.14 core/main.js (4420 lines)</h3>
+<ul class="tight">
+  <li><b>DONE</b> — bar positioning at ≤10 Hz with per-frame self-heal (§B16); diagnostics node at ≤4 Hz (§B16); bar state renders provider text as textContent, tags stripped (§B3); MCP-status spinner row built via DOM, not innerHTML (§B3).</li>
+  <li><b>NOT DONE — flagged, not hidden</b> — <code>waitForResponse()</code>'s finalize ladder (reliableCounts grace → blank-read fallback → unsettled grace → warm-up → reason-noreply → settled) is the single most intricate state machine in the codebase. It is heavily commented and clearly battle-tested, and rewriting it without live sessions would trade subtle correctness for tidiness. Recommended next step: extract the decision table into a pure function + property tests with recorded traces. That is a project, not a fix.</li>
+  <li><b>NOT DONE — flagged</b> — the <code>MutationObserver</code> on <code>document.documentElement</code> sees the whole page; narrowing to per-provider message containers would cut no-op sweeps further. Requires a new provider hook; without it the sweep still self-debounces through rAF + a 1.5 s belt-and-braces timer.</li>
+  <li><b>LATER (feature)</b> — surface the (now versioned) bridge build in the panel footer via the same <code>zs-status</code> field the popup consumes — 5 lines in <code>statusObj</code> consumer; waiting on design sign-off.</li>
+</ul>
+
+<h3>C.15 providers/deepseek.js</h3>
+<ul class="tight">
+  <li><b>DONE</b> — length-only stream meter (§B18); dead <code>streamText()</code> removed; silent 25 s upload wait now logs <code>send.attachTimeout</code> (§B23, behaviour unchanged by design).</li>
+  <li><b>LATER</b> — <code>.filter/.map</code> allocations in <code>streamTextLength</code> are now side-effect-free loops; the same pattern could be applied to <code>readAssistant</code> (low value; correctness-neutral).</li>
+</ul>
+
+<h3>C.16 providers/chatgpt.js (+ chatgpt-cm.js)</h3>
+<ul class="tight">
+  <li><b>DONE</b> — <code>syncCM</code> throttle 150 ms (§B15) with a regression test proving rapid reads dispatch ≤once.</li>
+  <li><b>LATER</b> — the provider detects CodeMirror internals (<code>cmTile.view.viewState.state.doc</code>) tied to ChatGPT's build; a data-attribute probe in <code>syncAll</code> could self-disable the tap and fall back to line-joining with one diag, rather than relying on maintainers to notice breakage. Defensive, not corrective.</li>
+</ul>
+
+<h3>C.17 providers/gemini.js</h3>
+<ul class="tight">
+  <li><b>DONE</b> — length-only stream meter (§B18); <code>getSelection()</code> null now throws a descriptive error instead of an opaque TypeError inside the retry path (§B5-class robustness).</li>
+  <li><b>LATER</b> — trusted-types <code>insertText</code> fallback exists but is unaudited for Gemini's current Quill build; leave the working path alone.</li>
+</ul>
+
+<h3>C.18 providers/glm.js · kimi.js · arena.js · meta.js · qwen.js · qwen-net.js</h3>
+<ul class="tight">
+  <li><b>DONE</b> — glm/qwen: length-only meters and snapshot coalescing + growth-only block skips (§B13, §B18); qwen-net publish coalescing (§B14); kimi/arena: plain-text mode warnings (§B3); meta: diagnostics no longer flip the JSON viewer to Raw (§B18) and uses a length-only meter; kimi/arena unchanged in behaviour otherwise.</li>
+  <li><b>LATER (feature, high value)</b> — qwen.js <code>zsImageTools</code> persistence + 200-cap is per-origin; making it chrome.storage would survive site-data clears. Product call; not bundled into a reliability pass.</li>
+</ul>
+
+<h3>C.19 providers/arena.js</h3>
+<ul class="tight">
+  <li><b>DONE</b> — mode-warning strings are plain text (§B3); unused markup-bearing <code>tip</code> field simplified (the field is kept — still used for the "(the Code button)" phrasing).</li>
+  <li><b>LATER (feature)</b> — Arena's Direct-mode restore runs once per page load; persisting "user returned to Direct" across reloads would cut the bounce on OAuth round-trips. Behaviour change; needs live sign-off.</li>
+</ul>
+
+<h3>C.20 Providers as a class — cross-cutting</h3>
+<ul class="tight">
+  <li><b>LATER (feature)</b> — a single <code>providers/_common.js</code> with <code>sleep/waitFor/textWithoutLength/knownSelectors</code> would cut ~250 duplicated lines and kill drift between copies (e.g. the four independent O(n) length-walkers added this pass). Requires manifest ordering + full retest of all 10 providers; deliberately its own task.</li>
+  <li><b>LATER (tooling)</b> — a <code>package.json</code> with <code>"test": "node test-parser.js &amp;&amp; node test-chatgpt.js"</code> so CI/users can run the suite in one step; the repo deliberately has zero dependencies today.</li>
+</ul>
+
+<h3>C.21 Test files (test-parser.js · test-chatgpt.js)</h3>
+<ul class="tight">
+  <li><b>DONE</b> — +7 regression cases (6 parser offset/global-regex, 1 chatgpt syncCM throttle). Both suites fully green.</li>
+  <li><b>LATER</b> — a <code>test-main-logic.js</code> for the pure decision helpers in main.js (turnKey, bareKey/knownTool, assistantIdx) — they don't need a DOM stub big enough to be a burden, and they guard the dedupe logic that "lost" tool executions in the past.</li>
+</ul>
+
+<h3>C.22 Assets (banner.svg · banner.png · icon.png ×2)</h3>
+<ul class="tight">
+  <li><b>DONE</b> — banner.svg: offline (no CDN @import), logo reference fixed to an existing file (§B12).</li>
+  <li><b>UNTOUCHED — deliberate</b> — the three PNGs are binary artwork; "upgrading" them would mean generating new artwork, not fixing the project. If a rebrand is wanted, that is a design task (assets/README should then pick the source of truth).</li>
+</ul>
+
+<h3>C.23 ZeroScript-Free-master.zip (repo root)</h3>
+<ul class="tight"><li><b>UNTOUCHED — deliberate.</b> It is the only git-tracked file and represents the last released artifact; regenerating it from an unreviewed state would ship the opposite of a fix. Rebuilt at release time from the reviewed tree.</li></ul>
+</div>
+
+<div class="panel" id="untouched">
+<h2>D. Deliberately untouched &amp; why</h2>
+<table>
+<thead><tr><th>File</th><th>Why untouched</th></tr></thead>
+<tbody>
+<tr><td><code>LICENSE</code></td><td>GPL-3.0 text — verbatim by law and by the project's stated promise.</td></tr>
+<tr><td><code>assets/banner.png</code>, <code>assets/icon.png</code>, <code>zeroscript-extension/icon.png</code></td><td>Binary artwork; not "problems in a file"; no license/integrity issue found.</td></tr>
+<tr><td><code>ZeroScript-Free-master.zip</code></td><td>The last released artifact; rebuilt only at release from a reviewed tree.</td></tr>
+<tr><td><code>core/main.js</code> finalize ladder / sweep / chip classifier</td><td>Behaviour-critical, zero live sessions available. Documented in §C.14 instead of "fixed" blind.</td></tr>
+<tr><td><code>overlay.css</code> mask architecture</td><td>Load-bearing against 8 sites; §C.11.</td></tr>
+<tr><td><code>bridge.py</code> <code>check_studio_port</code> input() &amp; Win32-only forensics</td><td>Intentional UX / unsupported platform; §C.1.</td></tr>
+<tr><td>Tool-result timeout semantics, RESUME_FRESH_MS, 20-call reminder</td><td>Product-tuned behaviour; changes need live validation.</td></tr>
+<tr><td><code>background.js</code> hardcoded PORT 17613</td><td>Extension cannot read the bridge's env; fixing properly needs a build system (§C.9) or config push from the page. Behaviour preserved and documented in-file.</td></tr>
+</tbody></table>
+</div>
+
+<div class="panel" id="verification">
+<h2>E. Verification log (everything run this pass)</h2>
+<ol class="tight">
+  <li><code>node test-parser.js</code> → <b>43 PASS / 0 FAIL</b> (37 pre-existing + 6 new offset-marker regression cases).</li>
+  <li><code>node test-chatgpt.js</code> → <b>9 PASS / 0 FAIL</b> (8 pre-existing + 1 new syncCM throttle regression case).</li>
+  <li><code>node --check</code> on all 20 <code>.js</code> files → clean.</li>
+  <li><code>python3 -m py_compile bridge.py launch_studio_mcp.py</code> → clean.</li>
+  <li><code>bash -n MacOS_Start.command</code> → clean.</li>
+  <li>Bridge smoke test (port 18768): connected frame received; <code>ping → pong {"v":"1.5.6"}</code>; <code>[1,2,3]</code>, blank-name <code>call_tool</code>, non-object <code>arguments</code> → <code>bad_request</code> tool_results; connection remained usable afterwards; <code>https://evil.example.com</code> origin → close 1008, logged; <code>chrome-extension://…</code> and no-Origin clients → <code>connected</code>.</li>
+  <li>Config-junk test (synthetic config.json): bridge booted with valid entries, logged skips for junk entries, no crash.</li>
+  <li>Origin gate test (port 18766): evil origin rejected 1008; extension origin and non-browser client accepted; same-origin loopback page rejected (correct).</li>
+  <li><code>launch_studio_mcp.py</code> on Linux: correct unsupported-platform message, exit 1.</li>
+  <li><code>start.bat</code> flow: Windows-only; verified by careful review + netstat loop inspection (no Windows available) — stated plainly, not claimed as executed.</li>
+  <li><code>grep</code> audits: no remaining <code>&lt;b&gt;</code> in provider warning strings; no remaining internal references to deleted <code>streamText()</code>; no remaining <code>favicon.png</code> references.</li>
+  <li><code>node --check background.js popup.js</code> after wiring <code>bridgeVersion</code> (tracked from pong, published in <code>statusObj()</code>, rendered by the popup) → clean; behaviour verified by code-path inspection (no live extension host in this environment).</li>
+  <li>deepseek.js <code>send.attachTimeout</code> scope audit (see §B.1) → not a defect; no change made.</li>
+</ol>
+<p class="muted">Environment limits: no Roblox Studio, no live AI tabs, no Windows/macOS hosts. Interactive extension behaviour was reviewed statically; items that would change it without live validation were deliberately left out (see §C).</p>
+</div>
+
+<footer>
+ZeroScript-Free · code review &amp; upgrade pass · 2026-12-01 · branch arena/7260e7b2-zeroscript-demo-master · produced by an Arena agent; all commands above were actually executed. Files changed: 31 of 35 source files (LICENSE + 3 PNGs deliberately untouched) + CODE_REVIEW.html added as this report = 32 paths touched. The repo-root zip was not modified. Tests: 43/43 parser · 9/9 chatgpt · 0 syntax errors · bridge live-smoke-tested on loopback.
+</footer>
+
+</div>
+</body>
+</html>
