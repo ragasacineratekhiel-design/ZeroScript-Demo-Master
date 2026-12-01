@@ -1049,7 +1049,24 @@ const ZSProvider = (() => {
     chipAppend: true,
     chipTrailRef,
     reliableCounts: true,
-    init({ diag: d } = {}) { if (d) diag = d; ensureCodeObserver(); startModeWatch(); startModelCapWatch(); },
+    init({ diag: d } = {}) {
+      if (d) diag = d; ensureCodeObserver(); startModeWatch(); startModelCapWatch();
+      // One-shot drift probe (same family as gemini.probe/arena.probe): report
+      // which key selectors resolve on THIS page; stamp <html data-zs-qwen-drift>
+      // when the composer is unresolvable. Never throws, never repeats.
+      try {
+        setTimeout(() => {
+          try {
+            const info = { editor: !!getEditor(), turnItems: (() => { try { return allItems().length; } catch { return -1; } })(), url: location.pathname };
+            diag("qwen.probe", info);
+            if (!info.editor) {
+              document.documentElement.setAttribute("data-zs-qwen-drift", "composer-not-found");
+              console.warn("[zs] qwen.probe: composer not found - Qwen may have redesigned; selectors need updating (see data-zs-qwen-drift).", info);
+            }
+          } catch (e) { diag("qwen.probe_err", { msg: String((e && e.message) || e) }); }
+        }, 3500);
+      } catch {}
+    },
     // turns
     allItems, isUserItem, isAssistantItem, itemText, classifyText,
     assistantCount, userCount, lastAssistant, lastAssistantId, itemKey, readAssistant,

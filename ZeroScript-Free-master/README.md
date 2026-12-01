@@ -83,6 +83,15 @@ Go to https://chat.deepseek.com (recommended), https://chatgpt.com, https://gemi
 - Control play-testing
 - **Remember your project across sessions** persistent project memory saved inside your place
 
+## New in 1.5.8
+
+- **The "Agent is working…" overlay is gone.** The full-composer white slab that covered the input while the agent ran is removed: the in-flight prompt simply renders invisibly, the composer stays visible, and the ZeroScript bar shows what the agent is doing. One less thing standing between you and the chat.
+- **The AI is told, in no uncertain terms, to obey your "don't" instructions.** A live failure showed the model widening a forbidden inspection anyway ("don't scan the map" → scanned the map). The system prompt now carries an absolute negative-constraints rule with the "EXCEPT maps" reading, pinned by a test. (No prompt can force a model — but it can stop leaving the rule ambiguous.)
+- **Every provider self-diagnoses redesigns.** All eight sites now log a one-shot `*.probe` line 3.5s after load and stamp `data-zs-<site>-drift` when the composer can't be found — not just Gemini and Arena.
+- **Gemini works on Google's new interface.** The redesign replaced the composer you type into (it's a "Lexical" editor now, not the old Quill box), the message markup and the button markup. ZeroScript recognises both the old and the new interface, so it works on accounts that got the update and accounts that didn't. Updated against real user reports from the redesign rollout.
+- **Arena is hardened against its own redesign.** The new chat page changed the message list and composer markup; ZeroScript now tries the old selectors first and falls back to generic ones (and supports a contenteditable composer). Not yet verified on a live redesigned Arena tab - if Arena still doesn't work for you, open the console and look for the `arena.probe` line; it tells us exactly which part the page broke. The `/code` route (Build Apps) stays unsupported by design.
+- **Both providers self-diagnose redesigns.** 3.5 seconds after load they log one line (`gemini.probe` / `arena.probe`) saying which interface is live and whether every piece resolved. If they ever break again, that one line is what we need from you.
+
 ## New in 1.5.7
 
 - **Security: the local bridge refuses connections from web pages.** The Bridge listens on 127.0.0.1, and browsers treat loopback as a safe origin - which meant any website you visited could open a WebSocket to ws://127.0.0.1:17613 and drive Roblox Studio through it. The bridge now checks the handshake's Origin header: connections from web pages are rejected, and only the ZeroScript extension (or local non-browser tools) can talk to it.

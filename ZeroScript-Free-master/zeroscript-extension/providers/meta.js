@@ -343,9 +343,9 @@ const ZSProvider = (() => {
   const editorEls = () => [...document.querySelectorAll(S.input)].filter((e) => !e.closest("#zs-root"));
   const isTextareaEditor = (e) => !!e && e.tagName === "TEXTAREA";
   // getEditor() = the ON-SCREEN editor (the Lexical div). The core anchors the
-  // "Agent is working…" cover and the .zs-typing mask to P.getEditor(), so it MUST
-  // be the visible node (the hidden mirror textarea has a 0x0 rect and put the
-  // cover off-screen). Layout (barAnchor) and event targeting use this too.
+  // .zs-typing mask to P.getEditor(), so it MUST be the visible node (the hidden
+  // mirror textarea has a 0x0 rect). Layout (barAnchor) and event targeting use
+  // this too.
   const getEditor = () => {
     const all = editorEls();
     return all.find((e) => !isTextareaEditor(e) && e.offsetParent !== null) ||
@@ -380,21 +380,6 @@ const ZSProvider = (() => {
     return (ed && ed.parentElement) || null;
   }
 
-  // The element the "Agent is working…" cover is sized to: the text-entry band
-  // ONLY, never the controls row. The rounded composer card has two children -
-  // [0] the scroller band that holds the editor, [1] the controls row (attach /
-  // Réflexion-Instantané mode toggle / send). Return band [0] (the card child that
-  // contains the editor) so the cover leaves the controls - and the ZS bar above -
-  // uncovered and usable. Falls back to the editor if the structure changes.
-  function coverTarget() {
-    const card = barAnchor();
-    const ed = getEditor();
-    if (!card || !ed) return ed;
-    let n = ed;
-    while (n && n.parentElement && n.parentElement !== card) n = n.parentElement;
-    return (n && n.parentElement === card) ? n : ed;
-  }
-
   // ── Input lock ──────────────────────────────────────────────────────────────
   // Block the user from typing while the agent works. We drive the composer via
   // the mirror textarea, so locking the on-screen Lexical div's `contenteditable`
@@ -414,7 +399,7 @@ const ZSProvider = (() => {
     if (ta && isTextareaEditor(ta)) { if (_locked) ta.setAttribute("readonly", ""); else ta.removeAttribute("readonly"); }
     // Hide Meta's own composer placeholder ("Demandez à Meta AI…") while locked:
     // it is an absolute, pointer-events-none sibling overlapping the editor and
-    // would otherwise show THROUGH the core's "Agent is working…" cover (double
+    // would otherwise show THROUGH the locked-but-invisible composer (double
     // text).
     const ph = placeholderEl();
     if (ph) ph.style.visibility = _locked ? "hidden" : "";
@@ -811,7 +796,24 @@ const ZSProvider = (() => {
     // Turn elements are not virtualized away, so assistantCount() reliably
     // increases for every reply - the core's watcher uses this.
     reliableCounts: true,
-    init({ diag: d } = {}) { if (d) diag = d; },
+    init({ diag: d } = {}) {
+      if (d) diag = d;
+      // One-shot drift probe (same family as gemini.probe/arena.probe): report
+      // which key selectors resolve on THIS page; stamp <html data-zs-meta-drift>
+      // when the composer is unresolvable. Never throws, never repeats.
+      try {
+        setTimeout(() => {
+          try {
+            const info = { editor: !!getEditor(), turnItems: (() => { try { return allItems().length; } catch { return -1; } })(), url: location.pathname };
+            diag("meta.probe", info);
+            if (!info.editor) {
+              document.documentElement.setAttribute("data-zs-meta-drift", "composer-not-found");
+              console.warn("[zs] meta.probe: composer not found - Meta AI may have redesigned; selectors need updating (see data-zs-meta-drift).", info);
+            }
+          } catch (e) { diag("meta.probe_err", { msg: String((e && e.message) || e) }); }
+        }, 3500);
+      } catch {}
+    },
     // turns
     allItems, isUserItem, isAssistantItem, itemText, classifyText,
     assistantCount, userCount, lastAssistant, lastAssistantId, readAssistant,
@@ -821,15 +823,6 @@ const ZSProvider = (() => {
     textLengthWithout,
     // composer / state
     getEditor, editorText, chatIsEmpty, isFreshChat, composerFrame, barAnchor,
-    // The "Agent is working…" cover is sized to coverTarget() so it blankets the
-    // whole text-entry band (blocking clicks that would otherwise focus the editor
-    // and let the user type behind it) WITHOUT covering the controls row - the
-    // attach button, the Réflexion/Instantané mode toggle, and the send button must
-    // stay visible & usable - nor the ZS bar anchored above. coverMaxH lifts the
-    // core's 200px clamp so a grown (multi-line, up to the zs-typing 140px cap)
-    // band is still fully covered.
-    coverTarget,
-    coverMaxH: 260,
     setInputLock, typeAndSend, stopGeneration,
     isGenerating, isBusyNow, isHardGenerating,
     enforceComposer, ensureComposerReady, modeWarning, captchaPresent, overlayBlocking,

@@ -305,18 +305,6 @@ const ZSProvider = (() => {
     return ed ? (ed.closest("form") || ed.parentElement) : null;
   };
 
-  // The scrollable band that actually shows the typed text. The editor node
-  // itself GROWS with its content (this box scrolls it, max ~245px), so sizing
-  // the "Agent is working…" cover to the editor and clamping it left a strip of
-  // raw result peeking above and below the cover on a big send. Covering this box
-  // instead matches exactly what is visible. It is its own grid cell, so the "+"
-  // button and the right-hand icons stay outside the cover and remain usable.
-  const coverTarget = () => {
-    const ed = getEditor();
-    if (!ed) return null;
-    return ed.closest("[class*='prosemirror-parent']") || ed;
-  };
-
   // Where the ZeroScript bar lives: INSIDE the rounded composer surface (the
   // element carrying --composer-surface-primary), like DeepSeek - not floating
   // above it, which is narrower than the composer and covers the page's greeting.
@@ -977,10 +965,6 @@ const ZSProvider = (() => {
     // worst kind of behaviour to hand a model. The core blocks the vision tools
     // outright instead (see main.js VISION_TOOLS).
     supportsVision: false,
-    // No coverOffsetY: the cover is centred on coverTarget(), the scrolling text
-    // band, whose rect centre already lines up with the composer's icons. (Sizing
-    // it to the EDITOR needed a -paddingBottom/2 nudge, because that node carries
-    // bottom padding as growth headroom - covering the band removes the need.)
     // React re-renders a turn's content subtree on every token, wiping any chip
     // placed inside it. Anchor chips at the turn-element level (the stable
     // data-message-author-role div), where they survive those re-renders.
@@ -997,6 +981,21 @@ const ZSProvider = (() => {
     // that outranks the site's modals.
     init({ diag: d } = {}) {
       if (d) diag = d;
+      // One-shot drift probe (same family as gemini.probe/arena.probe): report
+      // which key selectors resolve on THIS page; stamp <html data-zs-chatgpt-drift>
+      // when the composer is unresolvable. Never throws, never repeats.
+      try {
+        setTimeout(() => {
+          try {
+            const info = { editor: !!getEditor(), turnItems: (() => { try { return allItems().length; } catch { return -1; } })(), url: location.pathname };
+            diag("chatgpt.probe", info);
+            if (!info.editor) {
+              document.documentElement.setAttribute("data-zs-chatgpt-drift", "composer-not-found");
+              console.warn("[zs] chatgpt.probe: composer not found - ChatGPT may have redesigned; selectors need updating (see data-zs-chatgpt-drift).", info);
+            }
+          } catch (e) { diag("chatgpt.probe_err", { msg: String((e && e.message) || e) }); }
+        }, 3500);
+      } catch {}
       // Version beacon: stamp the loaded build onto <html> so a reload can be
       // confirmed from the page (read document.documentElement.dataset.zsGptVer).
       try { document.documentElement.setAttribute("data-zs-gpt-ver", "2026-08-13_cmtap+toolkey"); } catch {}
@@ -1007,10 +1006,6 @@ const ZSProvider = (() => {
     streamLen, snapshot,
     // composer / state
     getEditor, editorText, chatIsEmpty, isFreshChat, composerFrame, barMount,
-    // Cover the scrolling text band, and lift the core's 200px clamp past that
-    // band's own ~245px ceiling so a full composer is covered edge to edge.
-    coverTarget,
-    coverMaxH: 280,
     setInputLock, typeAndSend, stopGeneration,
     isGenerating, isBusyNow, isHardGenerating,
     enforceComposer, ensureComposerReady,
