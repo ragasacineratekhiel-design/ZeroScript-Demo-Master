@@ -57,7 +57,13 @@
     const js = s.slice(5).trim();
     if (!js || js === "[DONE]") { if (js === "[DONE]") acc.done = true; return acc; }
     let o;
-    try { o = JSON.parse(js); } catch { return acc; }
+    try { o = JSON.parse(js); } catch {
+      // Count (not log) malformed SSE events: too noisy for the page console,
+      // but a non-zero `bad` on the published payload tells field diagnostics
+      // exactly how much of a turn was unreadable, instead of a silent hole.
+      acc.bad = (acc.bad || 0) + 1;
+      return acc;
+    }
     // A new response starts a fresh answer (reset text so we never mix two turns).
     const created = o["response.created"];
     if (created && created.response_id) { acc.rid = created.response_id; acc.text = ""; acc.done = false; }
@@ -80,7 +86,7 @@
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
     let buf = "";
-    const acc = { rid: null, text: "", done: false };
+    const acc = { rid: null, text: "", done: false, bad: 0 };
     try {
       while (true) {
         const { done, value } = await reader.read();
@@ -91,12 +97,12 @@
           foldLine(buf.slice(0, idx), acc);
           buf = buf.slice(idx + 1);
         }
-        publishThrottled({ rid: acc.rid, text: acc.text, done: acc.done, t: Date.now() });
+        publishThrottled({ rid: acc.rid, text: acc.text, done: acc.done, bad: acc.bad, t: Date.now() });
       }
       if (buf) foldLine(buf, acc);
     } catch {}
     acc.done = true;
-    publish({ rid: acc.rid, text: acc.text, done: acc.done, t: Date.now() });
+    publish({ rid: acc.rid, text: acc.text, done: acc.done, bad: acc.bad, t: Date.now() });
   }
 
   const origFetch = window.fetch;
