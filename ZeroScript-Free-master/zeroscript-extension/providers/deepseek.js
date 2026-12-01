@@ -982,6 +982,21 @@ const ZSProvider = (() => {
     thinkingSel: S.thinking,
     init({ diag: d } = {}) {
       if (d) diag = d;
+      // One-shot drift probe (same family as gemini.probe/arena.probe): report
+      // which key selectors resolve on THIS page; stamp <html data-zs-deepseek-drift>
+      // when the composer is unresolvable. Never throws, never repeats.
+      try {
+        setTimeout(() => {
+          try {
+            const info = { editor: !!getEditor(), turnItems: (() => { try { return allItems().length; } catch { return -1; } })(), url: location.pathname };
+            diag("deepseek.probe", info);
+            if (!info.editor) {
+              document.documentElement.setAttribute("data-zs-deepseek-drift", "composer-not-found");
+              console.warn("[zs] deepseek.probe: composer not found - DeepSeek may have redesigned; selectors need updating (see data-zs-deepseek-drift).", info);
+            }
+          } catch (e) { diag("deepseek.probe_err", { msg: String((e && e.message) || e) }); }
+        }, 3500);
+      } catch {}
       // Version beacon: stamp the loaded build onto <html> so a reload can be
       // confirmed from the page (read document.documentElement.dataset.zsDsVer).
       // BUMP DS_VER on meaningful deepseek.js changes worth verifying live.

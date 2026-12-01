@@ -4,6 +4,36 @@ All notable changes to ZeroScript Free are documented here.
 
 ## [1.5.8] - 2026-12-01
 
+### Added
+- **Every provider now self-diagnoses redesigns.** The one-shot 3.5s `*.probe`
+  (which selectors resolve + `<html data-zs-<site>-drift>` when the composer
+  cannot be found) now covers all eight DOM providers - chatgpt, deepseek, glm,
+  kimi, meta and qwen join gemini and arena (pass 4). qwen-net is a
+  network tap with no DOM to probe; its SSE malformed-event counter covers it.
+- **NEW `test-redesign.js`** - stub-DOM regression for this work: Gemini NEON
+  build (section turns, copy-host reply, Lexical composer) and legacy build
+  (no regression), Arena fallbacks ([role="log"] list, .prose/deep-text turn
+  enumeration, contenteditable composer branch, conservative zero-turns).
+  22 assertions; wired into `npm test` (now nine suites).
+
+### Changed
+- **The "Agent is working…" overlay is GONE.** The full-composer modal cover
+  (typed text hidden behind a white slab + "Agent is working…" label) is
+  removed entirely: the composer now simply renders the in-flight prompt
+  invisible (transparent-text `.zs-typing` mask + 140px height cap, unchanged),
+  stays fully visible for the user, and the in-flow status bar shows the agent
+  phase. `setInputLock` still blocks typing during the loop. The old overlay
+  blocked clicks into the composer and hid the whole input band - heavier
+  than the feature needed to be.
+- **The system prompt now hammers negative user constraints.** One new rule,
+  first in RULES: "USER INSTRUCTIONS ARE ABSOLUTE — NEGATIVE RULES ESPECIALLY".
+  "Don't scan for maps, scan everything" must be read as "scan everything
+  EXCEPT maps". Motivated by a live failure where the model widened a
+  forbidden inspection anyway. (No wording change can force a model to obey -
+  but the rule makes the expectation unambiguous and is pinned by a test.)
+- Version bump to 1.5.8 across bridge, manifest, package.json and docs
+  (the docs guard in `npm test` enforces the sync mechanically now).
+
 ### Fixed
 - **Gemini works on the new (2026) interface.** Google's redesigned Gemini
   ("Neon"; Lexical composer, atomic-CSS markup with `data-test-id` hooks)
@@ -37,16 +67,6 @@ All notable changes to ZeroScript Free are documented here.
   `<html data-zs-gemini-drift>` when the composer is unresolvable - so one
   console line from any user pins a future redesign.
 
-### Added
-- **NEW `test-redesign.js`** - stub-DOM regression for this work: Gemini NEON
-  build (section turns, copy-host reply, Lexical composer) and legacy build
-  (no regression), Arena fallbacks ([role="log"] list, .prose/deep-text turn
-  enumeration, contenteditable composer branch, conservative zero-turns).
-  22 assertions; wired into `npm test` (now nine suites).
-
-### Changed
-- Version bump to 1.5.8 across bridge, manifest, package.json and docs
-  (the docs guard in `npm test` enforces the sync mechanically now).
 
 ## [1.5.7] - 2026-12-01
 

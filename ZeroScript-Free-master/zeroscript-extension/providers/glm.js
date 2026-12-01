@@ -620,7 +620,24 @@ const ZSProvider = (() => {
     // Assistant turns expose a stable message-<uuid> identity (lastAssistantId),
     // so the core's watcher can refuse finalizing before this send's reply exists.
     reliableCounts: true,
-    init({ diag: d } = {}) { if (d) diag = d; },
+    init({ diag: d } = {}) {
+      if (d) diag = d;
+      // One-shot drift probe (same family as gemini.probe/arena.probe): report
+      // which key selectors resolve on THIS page; stamp <html data-zs-glm-drift>
+      // when the composer is unresolvable. Never throws, never repeats.
+      try {
+        setTimeout(() => {
+          try {
+            const info = { editor: !!getEditor(), turnItems: (() => { try { return allItems().length; } catch { return -1; } })(), url: location.pathname };
+            diag("glm.probe", info);
+            if (!info.editor) {
+              document.documentElement.setAttribute("data-zs-glm-drift", "composer-not-found");
+              console.warn("[zs] glm.probe: composer not found - GLM may have redesigned; selectors need updating (see data-zs-glm-drift).", info);
+            }
+          } catch (e) { diag("glm.probe_err", { msg: String((e && e.message) || e) }); }
+        }, 3500);
+      } catch {}
+    },
     // turns
     allItems, isUserItem, isAssistantItem, itemText, classifyText,
     assistantCount, userCount, lastAssistant, lastAssistantId, readAssistant,

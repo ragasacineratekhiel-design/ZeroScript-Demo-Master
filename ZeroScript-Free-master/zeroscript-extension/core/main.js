@@ -274,7 +274,7 @@
     captureSendToken();
     diag("send", { text: String(text).slice(0, 60), busy: P.isBusyNow() });
     A.injecting = true;
-    ui.inputCover(true);
+    ui.typingMask(true);
     try {
       // Quick 2-point settle: sample the previous response's stream length before
       // and after a 200ms yield. A one-shot React batch flush (the common case)
@@ -320,7 +320,7 @@
         // uploading the capture before the turn appears, past the 2.5s window - so
         // without this re-arm the raw "Output of…" + a still-loading (0-byte)
         // thumbnail flash for image feedbacks until a sweep chip lands. Safe: the
-        // input is covered and the loop owns this send, so no user turn can slip
+        // the composer is masked and the loop owns this send, so no user turn can slip
         // into the window, and the pre-hide is one-shot (consumes the first turn).
         A.injectHideUntil = Date.now() + 2500;
         // The site clears the textarea as soon as the send is accepted - faster
@@ -346,10 +346,10 @@
       }
       return base;
     } finally {
-      // During Starting Up / the agent loop, the bootstrap or loop owns the cover
+      // During Starting Up / the agent loop, the bootstrap or loop owns the mask
       // for the whole phase, so don't lift it here between an injection and the
       // next waitForResponse - it stays up until the loop / bootstrap ends.
-      if (!A.starting && !A.running) ui.inputCover(false);
+      if (!A.starting && !A.running) ui.typingMask(false);
       setTimeout(() => (A.injecting = false), 400);
       // Camouflage the turn we just injected without waiting on the rAF observer
       // (paused in a background tab). A couple of nudges cover the render.
@@ -1251,7 +1251,7 @@
     const REMIND_TOOLS_EVERY = 20;
     ui.showStop(true);
     P.setInputLock(true); // prevent user from typing while the agent is active
-    ui.inputCover(true);  // keep the "Agent is working" cover up for the WHOLE loop
+    ui.typingMask(true);  // keep the typing mask up for the WHOLE loop
     diag("loop.start", { base });
     try {
       while (!A.stop) {
@@ -1270,7 +1270,7 @@
         // send step re-checks too, so a switch-away mid-generation is covered.
         if (document.hidden && !A.stop) {
           diag("loop.waitVisible");
-          ui.inputCover(true); // keep the "Agent is working" cover up while parked
+          ui.typingMask(true); // keep the typing mask up while parked
           if (!(await waitVisible()) || A.stop) break; // park (no cap) until foreground; break only on user stop
           diag("loop.visibleAgain");
         }
@@ -1507,7 +1507,7 @@
       A.toolSettle = null;
       A.loopKey = null;
       ui.showStop(false);
-      ui.inputCover(false); // lift the "Agent is working" cover when the loop ends
+      ui.typingMask(false); // lift the typing mask when the loop ends
       P.setInputLock(false); // always unlock, even on error or stop
       diag("loop.end");
     }
@@ -1838,7 +1838,7 @@
     ui.setStarting(true);
     ui.updateStartGate(); // refresh the bar into its "starting" state
     P.setInputLock(true); // block user input during bootstrap
-    ui.inputCover(true);  // cover the composer ("Working…") for the WHOLE Starting Up
+    ui.typingMask(true);  // mask the composer for the WHOLE Starting Up phase
     try {
       await ensureTools(true); // boot: always take a fresh catalogue (the TTL then
                                // covers the list_commands / list_mcp_servers calls
@@ -1909,7 +1909,7 @@
         A.starting = false;
         A.startingKey = null;
         ui.setStarting(false);
-        ui.inputCover(false); // lift the Starting Up composer cover
+        ui.typingMask(false); // lift the Starting Up mask
         P.setInputLock(false); // always unlock after bootstrap
         decorate.sweep();
       }
@@ -2528,11 +2528,11 @@
   };
 
   // ════════════════════════════════════════════════════════════════════════
-  //  UI  (control panel, onboarding, stop button, banners, toast, input cover)
+  //  UI  (control panel, onboarding, stop button, banners, toast, composer mask)
   // ════════════════════════════════════════════════════════════════════════
   const ui = (() => {
     let root, bar, dot, brandEl, stateEl, actionBtn, stopBtn, switchBtn, supportBtn, discordEl, menuEl, unstableEl;
-    let cover, coverRaf, barRaf;
+    let typingRaf, typingNodeOn, barRaf;
     let openMenuFn = null; // set by build(); lets the popup force the panel open via runtime message
     let bridgeOk = false, studioDown = false, placeDown = false, appDown = false, addonOk = false, studioProcUp = false;
     let wasConnected = false, bridgeBannerEl = null;
@@ -3539,210 +3539,47 @@
     // (Positioning runs continuously in placeBar; this only updates what's shown.)
     function updateStartGate() { renderBar(); }
 
-    // Masks the input box while the extension types/sends, so the copied text
-    // and the submit aren't visible to the user.
-    // Returns a FULLY OPAQUE colour that matches what is VISUALLY behind the cover.
-    // The cover must hide the typed text, so it can't be translucent - but simply
-    // returning the first solid ancestor is wrong when the composer surface itself
-    // is translucent: Meta's card is rgba(56,56,56,0.8) over a dark page, so its
-    // real on-screen colour is a BLEND (~rgb(50,50,50)), lighter than the bare page
-    // (rgb(24,24,25)). Filling the cover with the page colour made it visibly
-    // darker than the composer. So collect the background layers from `el` up to
-    // the first opaque ancestor and FLATTEN them (alpha compositing) into one solid
-    // colour that reproduces the composer's actual appearance.
-    function opaqueBg(el) {
-      const layers = [];
-      let n = el;
-      while (n && n !== document.documentElement) {
-        const c = parseColor(getComputedStyle(n).backgroundColor);
-        if (c && c.a > 0) {
-          layers.push(c);
-          if (c.a >= 0.999) break; // opaque base reached - nothing behind matters
-        }
-        n = n.parentElement;
-      }
-      // Guarantee an opaque base at the bottom of the stack.
-      if (!layers.length || layers[layers.length - 1].a < 0.999) {
-        const base = parseColor(getComputedStyle(document.body).backgroundColor) ||
-                     { r: 255, g: 255, b: 255, a: 1 };
-        layers.push({ r: base.r, g: base.g, b: base.b, a: 1 });
-      }
-      // We collected top-most (el) first, so composite from the opaque base (last)
-      // upward toward el (first).
-      let out = layers[layers.length - 1];
-      for (let i = layers.length - 2; i >= 0; i--) out = blendOver(layers[i], out);
-      return `rgb(${Math.round(out.r)}, ${Math.round(out.g)}, ${Math.round(out.b)})`;
-    }
-    // Parse an rgb()/rgba() computed colour into {r,g,b,a}. Returns null for
-    // "transparent"/unparseable. getComputedStyle always yields rgb/rgba form.
-    function parseColor(c) {
-      if (!c || c === "transparent") return null;
-      const m = c.match(/rgba?\(([^)]+)\)/i);
-      if (!m) return null;
-      const p = m[1].split(",").map((x) => parseFloat(x));
-      return { r: p[0], g: p[1], b: p[2], a: p.length >= 4 ? p[3] : 1 };
-    }
-    // Source-over compositing of a (possibly translucent) fg onto an opaque bg.
-    function blendOver(fg, bg) {
-      const a = fg.a;
-      return {
-        r: fg.r * a + bg.r * (1 - a),
-        g: fg.g * a + bg.g * (1 - a),
-        b: fg.b * a + bg.b * (1 - a),
-        a: 1,
-      };
-    }
-
-    function inputCover(on) {
-      const ed = P.getEditor();
+    // While the extension types/sends, the composer shows nothing of what is
+    // being injected: the .zs-typing mask (overlay.css) renders the editor's
+    // text transparent and caps its height, so the composer just looks empty and
+    // slim. Deliberately NOT a modal overlay: the composer stays visible and the
+    // in-flow bar shows the agent's status, so the user always sees where they
+    // are. Providers lock the composer separately (setInputLock) to keep the
+    // user from typing into it. (The old "Agent is working…" full-composer
+    // overlay was removed in 1.5.8: it hid the whole composer instead of just
+    // blanking the in-flight prompt.)
+    //
+    // Re-assert the mask on the LIVE editor node every frame: sites that
+    // recreate the editor (Kimi's Vue recreates .chat-input-editor on every
+    // inject/clear) drop the class, which would un-hide the raw text. The loop
+    // is O(1) per frame in steady state - it only re-queries when the tracked
+    // node is gone - and does no layout reads.
+    function setTypingMask(on) {
       if (!on) {
-        if (cover) { cover.style.display = "none"; cover.dataset.on = ""; }
+        const live = typingNodeOn;
+        typingNodeOn = undefined; // signals the reapply loop to stop forever
+        cancelAnimationFrame(typingRaf);
+        const ed = P.getEditor();
         if (ed) ed.classList.remove("zs-typing");
-        cancelAnimationFrame(coverRaf);
+        if (live && live.classList) live.classList.remove("zs-typing");
         return;
       }
-      if (!ed) return;
-      ed.classList.add("zs-typing"); // make the typed text itself invisible
-      if (!cover) {
-        cover = document.createElement("div");
-        cover.id = "zs-input-cover";
-        cover.innerHTML = `<span>Agent is working…</span>`;
-        document.documentElement.appendChild(cover);
-      }
-      cover.dataset.on = "1"; // intent flag: keep the place() loop alive while set
-      cover.style.display = "flex";
-      const place = () => {
-        // Loop runs while the cover is INTENDED on (dataset.on), not while it's
-        // visible - so we can hide it for an overlay and still restore it after.
-        if (!cover || cover.dataset.on !== "1") return;
-        const e = P.getEditor();
-        if (!e) { coverRaf = requestAnimationFrame(place); return; }
-        // Re-assert the typing mask on the CURRENT editor node: sites that
-        // recreate the editor on each inject/clear (Kimi's Vue) drop the class,
-        // which would un-hide the raw text and un-cap its height. Cheap idempotent
-        // add every frame keeps the mask + height cap glued to the live node.
-        if (!e.classList.contains("zs-typing")) e.classList.add("zs-typing");
-        // The cover is SIZED to coverTarget() when a provider supplies one, else
-        // to the editor node itself. Some composers (Meta AI) make the editable a
-        // tiny line inside a much larger rounded card - covering only the editor
-        // left the rest of the card exposed and CLICKABLE (a careful click focused
-        // the editor and let the user type behind the cover). Meta returns its
-        // whole composer card so the cover blankets the entire input band and its
-        // pointer-events:auto blocks every click. The typing mask above still lives
-        // on the real editor node `e`.
-        const covNode = (P.coverTarget && P.coverTarget()) || e;
-        // While a blocking modal (login / consent) or bot-check is up, hide the
-        // cover so it doesn't sit on top of the modal; it reappears once the
-        // overlay clears (the loop keeps running).
-        if (
-          (P.overlayBlocking && P.overlayBlocking()) ||
-          (P.captchaPresent && P.captchaPresent())
-        ) {
-          cover.style.display = "none";
-          coverRaf = requestAnimationFrame(place);
-          return;
+      cancelAnimationFrame(typingRaf);
+      const ed = P.getEditor();
+      typingNodeOn = ed || null;
+      if (ed) ed.classList.add("zs-typing");
+      const reapply = () => {
+        if (typingNodeOn === undefined) return; // cleared via setTypingMask(false)
+        if (!typingNodeOn || !typingNodeOn.isConnected) {
+          const e = P.getEditor();
+          typingNodeOn = e || null;
+          if (e) e.classList.add("zs-typing");
+        } else if (!typingNodeOn.classList.contains("zs-typing")) {
+          typingNodeOn.classList.add("zs-typing");
         }
-        cover.style.display = "flex";
-        let r = covNode.getBoundingClientRect();
-        // Clip the cover to the composer's VISIBLE band. Some composers grow the
-        // inner editor node past a scrolling ancestor that clips it (Kimi's Vue
-        // RECREATES .chat-input-editor on every inject/clear, dropping the
-        // .zs-typing height cap, so the editor balloons to ~1500px while its
-        // .chat-input-editor-container caps the visible box via overflow:auto).
-        // Measuring the raw editor then centres the cover on the giant editor's
-        // midpoint - far below the visible input - so it "vanishes" off the box.
-        // Intersect with the nearest clipping ancestor to track what's on screen.
-        // The SAME clipping applies horizontally, and for the same reason: a
-        // composer whose editor is a flex item grows to its content width when a
-        // long unbroken line is injected, while an ancestor with overflow-x:hidden
-        // keeps the PAGE looking right. Seen on ChatGPT at Start, where the editor
-        // is filled with the (large) system prompt: the inner
-        // .prosemirror-parent widened past its `-my-2.5 flex overflow-x-hidden`
-        // wrapper, so the cover - position:fixed and sized to the raw rect - stuck
-        // out to the RIGHT of the composer card. Clip on each axis independently:
-        // the ancestor that clips X is not always the one that clips Y.
-        let clipY = false, clipX = false;
-        for (let a = covNode.parentElement, i = 0; a && a !== document.body && i < 8 && !(clipX && clipY); a = a.parentElement, i++) {
-          const st = getComputedStyle(a);
-          const clips = (v) => v === "auto" || v === "scroll" || v === "hidden";
-          const ar = a.getBoundingClientRect();
-          if (!clipY && clips(st.overflowY)) {
-            clipY = true;
-            const top = Math.max(r.top, ar.top);
-            const bottom = Math.min(r.bottom, ar.bottom);
-            if (bottom > top) r = new DOMRect(r.left, top, r.width, bottom - top);
-          }
-          if (!clipX && clips(st.overflowX)) {
-            clipX = true;
-            const left = Math.max(r.left, ar.left);
-            const right = Math.min(r.right, ar.right);
-            if (right > left) r = new DOMRect(left, r.top, right - left, r.height);
-          }
-        }
-        // Never paint outside the composer card. The cover is position:fixed and
-        // re-placed every rAF from a freshly measured rect, which is correct while
-        // the page is still - but a site that ANIMATES its composer updates layout
-        // AFTER our callback, so for the whole animation the cover trails one frame
-        // behind. Seen on ChatGPT at Start: injecting the system prompt grows the
-        // composer 58px -> 156px, the page gains a scrollbar, the content column
-        // narrows and the composer slides 29px left - while the cover kept the
-        // previous coordinates and hung 28px past the card's right edge. It only
-        // showed on the FIRST send, because afterwards the composer is already
-        // docked at the bottom and stops moving. Clamping to the composer frame
-        // makes a stale rect impossible to see: worst case the cover is briefly a
-        // few px small, which reads as nothing.
-        const frame = P.composerFrame && P.composerFrame();
-        if (frame) {
-          const fr = frame.getBoundingClientRect();
-          // Only clamp to a frame that really wraps the cover target, so a provider
-          // whose frame is narrower than its editor can never shrink the cover.
-          const cx = r.left + r.width / 2;
-          if (fr.width > 0 && fr.left <= cx && fr.right >= cx) {
-            const left = Math.max(r.left, fr.left);
-            const right = Math.min(r.right, fr.right);
-            if (right - left > 40) r = new DOMRect(left, r.top, right - left, r.height);
-          }
-        }
-        // Optionally overshoot the editor box by PAD px on every side. Some
-        // composers (Gemini's Quill) keep typed text near rounded corners, so a
-        // cover sized EXACTLY to the editor leaves slivers of text peeking; those
-        // providers set coverPad to bleed past the edges. A native <textarea>
-        // (DeepSeek) needs none - overshooting there just makes the cover overflow
-        // the composer, so it defaults to 0.
-        const PAD = P.coverPad || 0;
-        // Optional vertical nudge: some composers (Gemini's Quill) report an
-        // editor rect that sits a few px below the visual input box centre, so
-        // the centred "Agent is working…" text looks low. A provider can shift it.
-        const OFFY = P.coverOffsetY || 0;
-        // Height is at least MIN_H so the label is readable even over a
-        // single-line composer. CENTER the cover on the editor's vertical middle
-        // rather than anchoring its TOP to the editor top: a short (e.g. 20px)
-        // textarea bumped to 36px would otherwise grow only DOWNWARD, leaving the
-        // "Agent is working…" label sitting high in the composer's input band
-        // (seen on Cloudflare's 1-line textarea). For a composer already taller
-        // than MIN_H the maths reduces to the old `r.top - PAD`, so DeepSeek/Gemini
-        // are unchanged.
-        // Hard ceiling: even though .zs-typing caps the editor's visual height
-        // (see overlay.css), belt-and-suspenders clamp the cover so a composer
-        // whose growing element escapes that CSS cap on some provider can never
-        // turn the "Agent is working…" cover into a full-page white slab.
-        const MAXH = P.coverMaxH || 200;
-        const h = Math.min(Math.max(r.height + PAD * 2, 36), MAXH);
-        const centerY = r.top + r.height / 2 + OFFY;
-        cover.style.left = (r.left - PAD) + "px";
-        cover.style.top = (centerY - h / 2) + "px";
-        cover.style.width = (r.width + PAD * 2) + "px";
-        cover.style.height = h + "px";
-        // Composite the surface BEHIND the cover target so the fill matches what
-        // the user sees (a translucent composer card blends over the page).
-        cover.style.background = opaqueBg(covNode);
-        // When the cover blankets a whole composer card (coverTarget), match its
-        // corner radius so the cover's square corners don't poke past the card's
-        // rounded ones. Editor-sized covers keep the CSS default.
-        if (P.coverTarget) cover.style.borderRadius = getComputedStyle(covNode).borderRadius;
-        coverRaf = requestAnimationFrame(place);
+        typingRaf = requestAnimationFrame(reapply);
       };
-      place();
+      typingRaf = requestAnimationFrame(reapply);
     }
 
     function toast(msg) {
@@ -3800,7 +3637,7 @@
     }
 
     build();
-    return { setStatus, staleExtensionAlert, setStarted, setStarting, showStop, markStopping, inputCover, toast, banner, showImages, nudgeStart, updateStartGate, refreshSetup, getCustomPrompt, getCustomMcpServers, openMenu: (toSupport) => openMenuFn && openMenuFn(toSupport) };
+    return { setStatus, staleExtensionAlert, setStarted, setStarting, showStop, markStopping, typingMask: setTypingMask, toast, banner, showImages, nudgeStart, updateStartGate, refreshSetup, getCustomPrompt, getCustomMcpServers, openMenu: (toSupport) => openMenuFn && openMenuFn(toSupport) };
   })();
 
   // ── Live token + timer, shown ONLY on a tool call's chip detail. The
@@ -4153,11 +3990,11 @@
         ui.setStarting(false);
         // CRITICAL: startSession's own finally is gated on `alive()` (this abandon
         // just invalidated it via startGen++), so it will NEVER run and never
-        // lift the "Agent is working…" cover. Without this line the cover was
+        // lift the typing mask. Without this line the mask was
         // stuck forever on the fresh chat whenever the user opened a new,
         // empty conversation WHILE the bootstrap's tool call (list_commands) was
         // still in flight - validated live 2026-07 on Cloudflare AI Playground.
-        ui.inputCover(false);
+        ui.typingMask(false);
       }
     }
     // Same idea for a RUNNING loop: if the user opens a NEW, empty conversation
@@ -4174,7 +4011,7 @@
       } else if (key !== A.loopKey && P.chatIsEmpty()) {
         diag("loop.abandonedNewChat", { from: A.loopKey, to: key });
         A.stop = true;       // the loop breaks at its next checkpoint; its finally
-        A.loopKey = null;    // resets A.running / cover / lock, then state recomputes
+        A.loopKey = null;    // resets A.running / mask / lock, then state recomputes
       }
     }
     if (A.starting || A.injecting || A.running) return;

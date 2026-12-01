@@ -27,6 +27,10 @@ ok("buildSystemPrompt includes the resend marker only in reminders", (() => {
   const p = ZS.buildSystemPrompt({});
   return p.includes(ZS.SYS_MARKER) && !p.includes(ZS.RESEND_MARKER);
 })());
+ok("buildSystemPrompt hammers negative user constraints", (() => {
+  const p = ZS.buildSystemPrompt({});
+  return p.includes("USER INSTRUCTIONS ARE ABSOLUTE") && p.includes("EXCEPT maps");
+})());
 
 // FEEDBACK strings: the model loops on these; every reason must resolve.
 ok("parseError resolves all documented reasons", (() => {

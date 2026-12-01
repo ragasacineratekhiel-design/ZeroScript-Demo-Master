@@ -91,8 +91,14 @@ Open the bar's DevTools console and watch for these one-shot lines (3.5s after l
 | Line | Meaning |
 |---|---|
 | `[zs-diag] gemini.probe …` | Which Gemini build is live (`legacy`/`neon`), which composer/turn/send candidates resolved |
-| `[zs-diag] arena.probe …` | Which Arena candidates resolved (list role, editor kind, send/stop found) |
-| `[zs] …-drift` warning | The composer was unresolvable — the site was redesigned; `document.documentElement.dataset.zsGeminiDrift` / `dataset.zsArenaDrift` / `dataset.zsCmDrift` is set |
+| `[zs-diag] arena.probe …` | Which Arena candidates resolved (list role, editor kind, send/stop found, `proseKids`) |
+| `[zs-diag] chatgpt.probe …` / `deepseek.probe` / `glm.probe` / `kimi.probe` / `meta.probe` / `qwen.probe` | Composer resolved? Turn count? (one-shot, 3.5s after load) |
+| `[zs] …-drift` warning | The composer was unresolvable — the site was redesigned; `document.documentElement.dataset.zs<Site>Drift` is set (plus the pre-existing `zsCmDrift` for ChatGPT tiles) |
+
+While the agent is working, the composer shows nothing of the injected prompt:
+the `.zs-typing` mask renders the text transparent and caps its height. There is
+no full-composer overlay (removed in 1.5.8) — the composer stays visible and the
+bar shows the agent's status; `setInputLock` blocks typing into it.
 
 A missing composer on a fresh redesign means selectors need updating — that one
 line is all we need from you. (These probes never fire on a normal page and

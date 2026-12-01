@@ -466,7 +466,7 @@ const ZSProvider = (() => {
   // the insert cost below is paid per LINE, synchronously, on the page's main
   // thread, and it degrades as the document grows. A big tool result (validated
   // live: a 2599-line http_get) froze the whole page for ~a minute - nothing
-  // clickable, the "Agent is working…" cover stuck, then it resumed on its own
+  // clickable; the composer mask stayed up, then it resumed on its own
   // once the insert finished. So the cap here is about the DOM cost, not the
   // model's context: keep head+tail, drop the middle, and tell the model that
   // content was dropped so it does not re-run the command.
@@ -812,14 +812,6 @@ const ZSProvider = (() => {
     // wiping any chip placed inside it. Tell the core to anchor chips at the
     // turn-element level instead, where they survive those re-renders.
     chipAtItemLevel: true,
-    // The "Working…" input cover overshoots the editor box by this many px on
-    // each side. Gemini's Quill keeps typed text near the rounded corners, so a
-    // few px of bleed hides the slivers that would otherwise peek (see placeBar /
-    // inputCover). Providers with a native <textarea> omit this (default 0).
-    coverPad: 8,
-    // Gemini's .ql-editor rect sits a few px below the visual input-box centre,
-    // so nudge the "Agent is working…" cover up to read as vertically centred.
-    coverOffsetY: -6,
     // Gemini's turn elements are semantic and never virtualized away, so
     // assistantCount() reliably increases for every new reply. The core's
     // watcher uses this to refuse finalizing before this send's reply turn
